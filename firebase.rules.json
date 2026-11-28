@@ -22,6 +22,16 @@
               ".validate": "(newData.hasChild('taps') && newData.child('taps').isNumber() && newData.child('taps').val() >= 0 && newData.child('taps').val() <= 9999) || (newData.hasChild('choice') && (newData.child('choice').val() === 'meat' || newData.child('choice').val() === 'sushi' || newData.child('choice').val() === 'chicken' || newData.child('choice').val() === 'pizza'))"
             }
           }
+        },
+        "commands": {
+          "$round": {
+            "$uid": {
+              "$cmd": {
+                ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('meta').child('gameId').val() === 'tetris' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('tetrisSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('tetrisSeats').child('1').val() === auth.uid)",
+                ".validate": "newData.hasChildren(['action','at']) && (newData.child('action').val() === 'left' || newData.child('action').val() === 'right' || newData.child('action').val() === 'down' || newData.child('action').val() === 'drop' || newData.child('action').val() === 'rotate' || newData.child('action').val() === 'hold' || newData.child('action').val() === 'beam') && newData.child('at').isNumber()"
+              }
+            }
+          }
         }
       }
     }

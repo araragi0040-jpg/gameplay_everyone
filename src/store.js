@@ -45,6 +45,14 @@ class DemoStore {
   async updateMeta(code,updates){this.mutate(code,r=>Object.assign(r.meta,updates));}
   async incrementInput(code,round,field,max=9999){this.mutate(code,r=>{r.inputs ||= {};r.inputs[round] ||= {};r.inputs[round][this.uid] ||= {};r.inputs[round][this.uid][field]=Math.min(max,(r.inputs[round][this.uid][field]||0)+1);});}
   async setInput(code,round,data){this.mutate(code,r=>{r.inputs ||= {};r.inputs[round] ||= {};r.inputs[round][this.uid]=data;});}
+  async sendTetrisCommand(code,round,action){
+    this.mutate(code,r=>{r.commands ||= {};r.commands[round] ||= {};r.commands[round][this.uid] ||= {};
+      r.commands[round][this.uid][crypto.randomUUID()]={action,at:Date.now()};});
+  }
+  async ackTetrisCommands(code,round,keys){
+    if(!keys.length)return;
+    this.mutate(code,r=>{for(const [uid,id] of keys){delete r.commands?.[round]?.[uid]?.[id];}});
+  }
   async close(code){this.save(code,null);}
 }
 
@@ -94,6 +102,14 @@ class FirebaseStore {
     await this.api.runTransaction(this.R(`rooms/${code}/inputs/${round}/${this.uid}`),v=>({...v,[field]:Math.min(max,(v?.[field]||0)+1)}),{applyLocally:false});
   }
   async setInput(code,round,data){await this.api.set(this.R(`rooms/${code}/inputs/${round}/${this.uid}`),data);}
+  async sendTetrisCommand(code,round,action){
+    await this.api.set(this.api.push(this.R(`rooms/${code}/commands/${round}/${this.uid}`)),{action,at:Date.now()});
+  }
+  async ackTetrisCommands(code,round,keys){
+    if(!keys.length)return;
+    const updates=Object.fromEntries(keys.map(([uid,id])=>[`${uid}/${id}`,null]));
+    await this.api.update(this.R(`rooms/${code}/commands/${round}`),updates);
+  }
   async close(code){await this.api.remove(this.R(`rooms/${code}`));}
 }
 

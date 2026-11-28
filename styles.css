@@ -4,3 +4,20 @@
 .warning-connection{margin:-14px 0 26px;background:#fff3ce;color:#74520a;border:1px solid #f5d98a;line-height:1.8;text-align:left}
 .demo-qr-block{padding:18px 12px;border:1px dashed #dbb45f;background:#fffaeb;border-radius:14px;text-align:center;font-size:13px;line-height:1.75;color:#765516}
 .demo-qr-block p{margin:10px 0}.demo-qr-block .qr-code{font-size:25px}
+
+/* v001.2: Tetris lobby settings, remote controller and projection */
+.tetris-config{margin-top:17px;padding:16px 19px;border:1px solid #dce6f5;border-radius:15px;background:#f8fbff}
+.tetris-config h3{margin:0 0 5px;font-size:18px}.tetris-config p{font-size:12px;line-height:1.6}
+.tetris-config-modes{display:flex;gap:9px;margin:12px 0 16px}.tetris-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tetris-config-col{padding:12px;border:1px solid #dbe5f2;border-radius:12px;background:white}.tetris-config-col>strong{font-size:13px}
+.tetris-config-line{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px}.tetris-config-line input{min-height:0;width:16px;height:16px}
+.tetris-host-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:7px 5px 13px;font-weight:800;font-size:13px}
+.tetris-seat{padding:6px 8px;background:#edf5ff;border-radius:8px}.tetris-live-status{color:#1d68bb;font-weight:900}
+#fouru-tetris-frame{display:block;width:100%;height:min(760px,90vh);border:0;border-radius:12px;background:#091224}
+.tetris-player{max-width:420px;margin:auto}.tetris-player-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px}
+.tetris-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:'. rotate .' 'left down right' 'drop drop drop' 'hold hold beam';gap:11px}
+.tetris-control{border:0;border-radius:14px;background:linear-gradient(#e0f1ff,#bdddfc);color:#153d74;font-size:17px;font-weight:900;min-height:76px;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 4px 0 #90bee9}
+.tetris-control:disabled{opacity:.35;box-shadow:none}.tetris-control.is-pressed,.tetris-control:active{transform:translateY(3px);box-shadow:0 1px 0 #90bee9}
+.tetris-rotate{grid-area:rotate;background:#ffe39b}.tetris-left{grid-area:left}.tetris-right{grid-area:right}.tetris-down{grid-area:down}.tetris-drop{grid-area:drop;background:#ffe0ad}.tetris-hold{grid-area:hold;background:#d7dcff}.tetris-beam{grid-area:beam;background:#c9ffdf}
+.tetris-note{font-size:12px;color:#71829d;line-height:1.7;margin-top:17px}.tetris-spectator{padding:45px 0}
+@media(max-width:580px){.tetris-config-grid{grid-template-columns:1fr}.tetris-control{min-height:70px}.tetris-config{padding:14px}}
