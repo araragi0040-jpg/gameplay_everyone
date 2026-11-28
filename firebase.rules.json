@@ -32,6 +32,14 @@
               }
             }
           }
+        },
+        "ready": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('meta').child('gameId').val() === 'tetris' && (root.child('rooms').child($room).child('meta').child('phase').val() === 'preparing' || root.child('rooms').child($room).child('meta').child('phase').val() === 'playing') && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('tetrisSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('tetrisSeats').child('1').val() === auth.uid)",
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
         }
       }
     }
