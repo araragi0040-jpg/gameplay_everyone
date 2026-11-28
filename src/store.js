@@ -78,7 +78,11 @@ class FirebaseStore {
     ]);
     this.api=db;
     const instance=app.initializeApp(firebaseConfig);
-    this.auth=auth.getAuth(instance);
+    // A party participant is one browser tab/session, not the whole browser profile.
+    // Default LOCAL auth reuses the same anonymous uid across tabs, making P1/P2
+    // overwrite one another in rooms/{code}/players/{uid}.
+    // Session persistence keeps an identity stable on refresh, but separates tabs.
+    this.auth=auth.initializeAuth(instance,{persistence:auth.browserSessionPersistence});
     this.db=db.getDatabase(instance);
     await new Promise((res,rej)=>{const unsub=auth.onAuthStateChanged(this.auth,u=>{unsub();res(u);},rej);});
     if(!this.auth.currentUser)await auth.signInAnonymously(this.auth);

@@ -74,6 +74,6 @@ export const tetrisBattleGame={
     const slot=battleSeats(room).indexOf(uid),mode=room.meta.battleFormat||'duel';
     if(slot<0)return '<div class="tetris-spectator"><h2>👀 観戦モード</h2><p>今回の出場枠は埋まっています。PCのスクリーンで観戦できます。</p></div>';
     return `<div class="battle-phone-view"><div class="battle-phone-bar"><b>🏆 P${slot+1} ${mode.startsWith('team')?'TEAM '+battleGroup(mode,slot):''}</b><span class="battle-phone-sync">同期準備中…</span></div><div class="battle-phone-error" hidden></div>
-     <iframe id="fouru-battle-player-frame" title="自分のテトリス盤面" src="./src/games/tetris/retro_block_puzzle_v005_battle.html?fouru=battle" loading="eager"></iframe></div>`;
+     <iframe id="fouru-battle-player-frame" title="自分のテトリス盤面" src="./src/games/tetris/retro_block_puzzle_v005_battle.html?fouru=battle&rev=0016" loading="eager"></iframe></div>`;
   }
 };

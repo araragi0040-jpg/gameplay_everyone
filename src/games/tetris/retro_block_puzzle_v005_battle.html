@@ -749,6 +749,12 @@ window.addEventListener('message',ev=>{
   const msg=ev.data;
   if(!msg || typeof msg!=='object') return;
   if(msg.type==='4u:battle:init' && fourUBattle){
+    // Repeated init means the previous acknowledgement was lost. Never reset a
+    // prepared or playing board for the same round; simply acknowledge again.
+    if(fourUBattleRound===Number(msg.round) && ['syncing','playing','cleared','beaming','over','allclear'].includes(game.mode)){
+      window.parent.postMessage({type:'4u:battle:initialized',round:fourUBattleRound},location.origin);
+      return;
+    }
     if(game.mode!=='ready')toTitle();
     setMode(1);
     setRuleMode(msg.ruleMode==='endless'?'endless':'score');
@@ -769,6 +775,8 @@ window.addEventListener('message',ev=>{
       game.mode='playing';game.lastTime=0;fourUBattleStart=performance.now();
       overlay.hidden=true;updateUI();render();fourUBattlePublish();
     }
+    // GO may also be retried. Acknowledge even if we already started.
+    window.parent.postMessage({type:'4u:battle:started',round:fourUBattleRound},location.origin);
   }else if(msg.type==='4u:tetris:init') {
     const n=msg.playerCount===1?1:2;
     if(game.mode!=='ready') toTitle();
