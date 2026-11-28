@@ -40,6 +40,22 @@
               ".validate": "newData.isNumber() && newData.val() > 0"
             }
           }
+        },
+        "battleReady": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'tetris_battle' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('battleSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('1').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('2').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('3').val() === auth.uid) && (root.child('rooms').child($room).child('meta').child('phase').val() === 'preparing' || root.child('rooms').child($room).child('meta').child('phase').val() === 'playing')",
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
+        },
+        "battleFrames": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'tetris_battle' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('battleSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('1').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('2').val() === auth.uid || root.child('rooms').child($room).child('meta').child('battleSeats').child('3').val() === auth.uid) && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing'",
+              ".validate": "newData.hasChildren(['mode','ruleMode','board','totalScore','survivalMs','at']) && newData.child('mode').isString() && newData.child('totalScore').isNumber() && newData.child('survivalMs').isNumber() && newData.child('at').isNumber()"
+            }
+          }
         }
       }
     }

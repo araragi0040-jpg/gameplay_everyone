@@ -59,6 +59,12 @@ class DemoStore {
     if(!keys.length)return;
     this.mutate(code,r=>{for(const [uid,id] of keys){delete r.commands?.[round]?.[uid]?.[id];}});
   }
+  async setBattleReady(code,round){
+    this.mutate(code,r=>{r.battleReady ||= {};r.battleReady[round] ||= {};r.battleReady[round][this.uid]=Date.now();});
+  }
+  async publishBattleFrame(code,round,frame){
+    this.mutate(code,r=>{r.battleFrames ||= {};r.battleFrames[round] ||= {};r.battleFrames[round][this.uid]=frame;});
+  }
   async close(code){this.save(code,null);}
 }
 
@@ -121,6 +127,12 @@ class FirebaseStore {
     if(!keys.length)return;
     const updates=Object.fromEntries(keys.map(([uid,id])=>[`${uid}/${id}`,null]));
     await this.api.update(this.R(`rooms/${code}/commands/${round}`),updates);
+  }
+  async setBattleReady(code,round){
+    await this.api.set(this.R(`rooms/${code}/battleReady/${round}/${this.uid}`),Date.now());
+  }
+  async publishBattleFrame(code,round,frame){
+    await this.api.set(this.R(`rooms/${code}/battleFrames/${round}/${this.uid}`),frame);
   }
   async close(code){await this.api.remove(this.R(`rooms/${code}`));}
 }
