@@ -7,13 +7,19 @@ const params=new URLSearchParams(location.search);
 const state={code:params.get('room')?.toUpperCase().replace(/[^A-Z2-9]/g,'')||'',hostWanted:params.get('host')==='1', room:null,uid:'',loading:true,error:'',unsubscribe:null,joining:false};
 
 function tag(text,cls=''){return `<span class="tag ${cls}">${text}</span>`;}
-function modeLabel(){return storeMode==='demo'?tag('デモモード：同一ブラウザ内のみ','demo-tag'):tag('オンライン同期','live-tag');}
+function modeLabel(){return storeMode==='demo'?tag('デモ：スマホ接続不可','demo-tag'):tag('オンライン同期','live-tag');}
+function isLocalAddress(){return ['localhost','127.0.0.1','[::1]'].includes(location.hostname);}
+function connectNotice(){
+ if(storeMode==='demo')return `<div class="notice warning-connection"><strong>⚠ 現在はデモモードです。PCと別のスマホでは部屋を共有できません。</strong><br>Firebaseの接続設定を行い、Vercel等で公開するとQR参加が使えます。設定方法は同梱READMEをご覧ください。</div>`;
+ if(isLocalAddress())return `<div class="notice warning-connection"><strong>⚠ 現在のURLは localhost です。</strong><br>このURLをスマホで読み込んでも、PCのサイトにはアクセスできません。スマホ参加にはVercel等の公開URLを使ってください。</div>`;
+ return '';
+}
 function topbar(){return `<header class="topbar"><a class="logo" href="./"><span class="logo-mark">4U</span><span>GAMES</span></a><div class="topbar-right">${modeLabel()}</div></header>`;}
 function alert(){return state.error?`<div class="error" role="alert">${escapeHtml(state.error)}</div>`:'';}
-function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p>
+function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p>${connectNotice()}
     <div class="entry-grid"><section class="panel entry-panel"><div class="entry-icon">🖥️</div><h2>ゲームを開催する</h2><p class="muted">プロジェクターにつなぐPCで操作します。</p><button class="btn primary full" data-action="create" ${state.loading?'disabled':''}>＋ 新しい部屋を作る</button></section>
     <section class="panel entry-panel"><div class="entry-icon">📱</div><h2>スマホから参加する</h2><p class="muted">QRを読み込むか、部屋番号を入力。</p><form id="room-form" class="join-inline"><input name="room" maxlength="6" placeholder="部屋番号 例：AB3CD4" autocomplete="off" value="${escapeHtml(state.code)}" required/><button class="btn secondary" type="submit">進む</button></form></section></div>
-    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001</span></div></div>${alert()}`;}
+    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.1</span></div></div>${alert()}`;}
 function joinScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">🎮</div><div class="eyebrow">ROOM ${escapeHtml(state.code)}</div><h1>ゲームに参加しよう！</h1><p class="muted">好きなニックネームを入力してください。</p>
     <form id="join-form"><label for="nickname">ニックネーム（16文字まで）</label><input id="nickname" name="nickname" maxlength="16" autocomplete="nickname" placeholder="例：しゅう" value="${escapeHtml(localStorage.getItem('4u_games_name')||'')}" required autofocus/>
     <button class="btn primary full" type="submit">この名前で参加する</button></form><p class="small">アカウント登録は不要です。参加後はゲームが自動で切り替わります。</p></section>${alert()}</div>`;}
@@ -22,12 +28,13 @@ function roster(){const people=getParticipants(state.room);return `<div class="r
 function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),isPlaying=meta.phase!=='lobby';
  const link=joinLink(state.code);
  const qr=`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(link)}`;
+ const qrUsable=storeMode==='firebase'&&!isLocalAddress();
  return `${topbar()}<div class="host-layout">${roomHeader(true)}${alert()}
- <div class="host-sidebar"><section class="panel"><div class="panel-label">📲 参加はこちら</div><img class="qr-img" alt="参加QRコード" src="${escapeHtml(qr)}" onerror="this.style.display='none'"/><div class="qr-code">${escapeHtml(state.code)}</div><button class="btn outline full" data-action="copy-link">🔗 参加URLをコピー</button><p class="small center">QRが表示されない場合は部屋番号を入力</p></section>
+ <div class="host-sidebar"><section class="panel"><div class="panel-label">📲 参加はこちら</div>${qrUsable?`<img class="qr-img" alt="参加QRコード" src="${escapeHtml(qr)}" onerror="this.style.display='none'"/><div class="qr-code">${escapeHtml(state.code)}</div><button class="btn outline full" data-action="copy-link">🔗 参加URLをコピー</button><p class="small center">QRが表示されない場合は部屋番号を入力</p>`:`<div class="demo-qr-block"><strong>⚠ スマホ用QRはまだ使えません</strong><p>${storeMode==='demo'?'Firebase未設定のため、PC内の別タブ限定です。':'localhost のURLではスマホから開けません。公開URLでアクセスしてください。'}</p><div class="qr-code">${escapeHtml(state.code)}</div><p class="small">この番号はPCの同じブラウザで試す場合に使えます。</p></div>`}</section>
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div><div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div>${tag(meta.phase==='playing'?'プレイ中':'結果表示',meta.phase==='playing'?'live-tag':'')} <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">もう1回</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.1 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  return `${topbar()}<div class="player-layout">${roomHeader(false)}${alert()}<section class="panel player-panel"><div class="player-welcome">こんにちは、<strong>${escapeHtml(myName)}</strong> さん！</div>
@@ -35,7 +42,7 @@ function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.game
  `<div class="player-game">${game.player(room,state.uid)}</div>`}</section>
  <section class="panel mini-members"><div class="panel-label">👥 参加中のメンバー</div>${roster()}</section><footer class="footnote">画面を閉じても、同じ端末なら再参加できます。</footer></div>`;
 }
-function errorScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">💭</div><h1>ルームが見つかりません</h1><p class="muted">終了したか、部屋番号が違う可能性があります。</p><a class="btn primary full" href="./">トップへ戻る</a></section></div>`;}
+function errorScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">💭</div><h1>ルームが見つかりません</h1><p class="muted">${storeMode==='demo'?'デモモードの部屋は作成したPC・ブラウザの中にしか保存されません。スマホでは見つかりません。Firebaseを設定してオンライン公開してください。':'部屋番号が違う、部屋が終了した、またはPCとスマホで異なるFirebaseプロジェクトを使用している可能性があります。'}</p>${alert()}<a class="btn primary full" href="./">トップへ戻る</a></section></div>`;}
 function render(){
  if(state.loading){app.innerHTML='<div class="loading-screen"><div class="spinner"></div><p>4U GAMESを準備しています…</p></div>';return;}
  if(!state.code){app.innerHTML=landing();return;}
@@ -47,7 +54,7 @@ function render(){
 function setError(err){state.error=(err?.message||String(err));console.error(err);render();}
 function setUrl(code,host){const u=new URL(location.href);u.search='';u.searchParams.set('room',code);if(host)u.searchParams.set('host','1');history.replaceState({},'',u);}
 function subscribe(code){state.unsubscribe?.();state.code=code;
- state.unsubscribe=store.subscribe(code,room=>{state.room=room;state.joining=false;render();});}
+ state.unsubscribe=store.subscribe(code,(room,error)=>{state.room=room;state.joining=false;if(error)state.error=`通信・権限エラー：${error.message||error}`;render();});}
 async function createRoom(){state.error='';state.loading=true;render();try{const code=await store.createRoom();state.hostWanted=true;setUrl(code,true);state.loading=false;subscribe(code);}catch(e){state.loading=false;setError(e);}}
 async function joinRoom(name){
  state.error='';state.loading=true;render();try{await store.join(state.code,name);localStorage.setItem('4u_games_name',name);state.loading=false;render();}catch(e){state.loading=false;setError(e);}

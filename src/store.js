@@ -88,7 +88,7 @@ class FirebaseStore {
     });
     this.presenceStop?.();this.presenceStop=watch;
   }
-  subscribe(code,fn){return this.api.onValue(this.R(`rooms/${code}`),snap=>fn(snap.val()),err=>console.error('watch:',err));}
+  subscribe(code,fn){return this.api.onValue(this.R(`rooms/${code}`),snap=>fn(snap.val()),err=>{console.error('watch:',err);fn(null,err);});}
   async updateMeta(code,updates){await this.api.update(this.R(`rooms/${code}/meta`),updates);}
   async incrementInput(code,round,field,max=9999){
     await this.api.runTransaction(this.R(`rooms/${code}/inputs/${round}/${this.uid}`),v=>({...v,[field]:Math.min(max,(v?.[field]||0)+1)}),{applyLocally:false});

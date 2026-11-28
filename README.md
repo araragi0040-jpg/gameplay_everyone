@@ -1,4 +1,4 @@
-# 4U GAMES v001
+# 4U GAMES v001.1
 
 語り場の複数スマホ参加型ゲームポータルの初期試作。
 
@@ -32,11 +32,19 @@ python -m http.server 8000
 2. Authentication → Sign-in method → **匿名** を有効にします。
 3. Realtime Databaseを作成します。リージョンを選び、**テストモードでの公開運用はしない**でください。
 4. Realtime Database → ルール に、同梱の `firebase.rules.json` の内容を貼り付けて**公開**します。
-5. プロジェクト設定 → 「ウェブアプリ」を登録し、Firebase SDK設定の値 `apiKey` `authDomain` `databaseURL` `projectId` `appId` を `src/config.js` に貼り付けます。`databaseURL` はRealtime Database画面のURLを確認してください。
+5. プロジェクト設定 → 「ウェブアプリ」を登録し、Firebase SDK設定の値 `apiKey` `authDomain` `databaseURL` `projectId` `appId` を `src/config.js` に貼り付けます。`databaseURL` はRealtime Database画面のURLを確認してください。ここが一項目でも空欄だとデモモードのままです。
 6. GitHubにこのフォルダ一式をアップし、Vercelで新規プロジェクトをImportします。静的サイトなのでビルドコマンドは不要です（Framework Preset: Other / Output Directory: 空欄またはルート）。
-7. Vercelの公開URLにPCとスマホでアクセスします。PCで部屋を作り、QRで参加します。
+7. Vercelの公開URL（`https://` で始まるもの）にPCとスマホでアクセスします。PCで **新しい部屋を作り直して** から、QRで参加します。Firebase設定前に作ったデモ用の部屋番号は引き継がれません。
+8. 上部に **「オンライン同期」** と表示されているか確認してください。「デモ：スマホ接続不可」なら設定が反映されていません。Vercelに更新版のコードがデプロイされているか確認してください。
 
 **注意**: これはイベント前の初期プロトタイプです。本番前にFirebaseルールを実機で検証し、異常入力・通信切断・多人数での動作テストをしてください。Firebaseの利用枠・課金設定にも注意してください。
+
+## 2.1 「ルームが見つからない」ときの確認
+
+- PC画面の右上が「デモ：スマホ接続不可」 → **原因はFirebase未設定**。上記設定を終わらせてください。
+- PCのURLが `http://localhost:8000/` など → **スマホのQRには使えません**。Vercelなどで公開し、公開URLで部屋を作成します。
+- Firebase設定済みなのにエラー → `apiKey`、`authDomain`、`databaseURL`、`projectId`、`appId` が同じプロジェクト由来か確認。Authenticationの「匿名」が有効か、Realtime Databaseのルールを公開したか確認。
+- 設定を変更したあとも以前の番号で探している → **設定後に新しい部屋を作成**してください。デモの部屋はオンラインの部屋とは別です。
 
 ## 3. ファイル構成
 
@@ -89,4 +97,4 @@ python -m http.server 8000
 - [ ] ブラウザ更新→部屋へ復帰できる
 - [ ] ルーム終了→参加者画面で終了を確認できる
 
-制作段階: **v001 / 共通プラットフォームのプロトタイプ**
+制作段階: **v001.1 / 共通プラットフォームのプロトタイプ**
