@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('meta').child('hostUid').val() === auth.uid) || (data.exists() && data.child('meta').child('hostUid').val() === auth.uid))",
+        "meta": {
+          ".validate": "newData.hasChildren(['hostUid', 'gameId', 'phase', 'round', 'createdAt']) && newData.child('hostUid').val() === data.child('hostUid').val() || (!data.exists() && newData.hasChildren(['hostUid', 'gameId', 'phase', 'round', 'createdAt']))"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('meta').exists()",
+            ".validate": "newData.hasChildren(['name','online','joinedAt']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && newData.child('name').val().length > 0 && newData.child('online').isBoolean() && newData.child('joinedAt').isNumber()"
+          }
+        },
+        "inputs": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('meta').child('round').val() === $round * 1",
+              ".validate": "(newData.hasChild('taps') && newData.child('taps').isNumber() && newData.child('taps').val() >= 0 && newData.child('taps').val() <= 9999) || (newData.hasChild('choice') && (newData.child('choice').val() === 'meat' || newData.child('choice').val() === 'sushi' || newData.child('choice').val() === 'chicken' || newData.child('choice').val() === 'pizza'))"
+            }
+          }
+        }
+      }
+    }
+  }
+}
