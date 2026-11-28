@@ -18,7 +18,7 @@
         "inputs": {
           "$round": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('meta').child('round').val() === $round * 1",
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round",
               ".validate": "(newData.hasChild('taps') && newData.child('taps').isNumber() && newData.child('taps').val() >= 0 && newData.child('taps').val() <= 9999) || (newData.hasChild('choice') && (newData.child('choice').val() === 'meat' || newData.child('choice').val() === 'sushi' || newData.child('choice').val() === 'chicken' || newData.child('choice').val() === 'pizza'))"
             }
           }
