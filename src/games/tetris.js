@@ -33,6 +33,7 @@ export const tetrisGame = {
     const roster=slots.map((uid,i)=>`<span class="tetris-seat">${i===0?'🟢':'🟠'} P${i+1}: ${safe(room.players?.[uid]?.name||'参加者')}</span>`).join('');
     const st=room.meta?.tetrisStatus||{};
     return `<div class="tetris-host-top">${roster||'参加者がいません'}<span class="tetris-live-status">${Number(st.score||0)}点 / ${Number(st.totalLines||0)}行消去</span></div>
+      <div class="tetris-sync-status is-waiting" role="status">PCとスマホの同期準備中…</div>
       <iframe id="fouru-tetris-frame" title="RETRO BLOCK 共有盤面" src="./src/games/tetris/retro_block_puzzle_v005_embed.html?fouru=1" loading="eager"></iframe>
       <p class="small">PCが正しい盤面を計算し、全スマホにも同じ盤面を反映します。プレイヤーは各自のスマホ画面で盤面を見ながら操作できます。</p>`;
   },
@@ -46,7 +47,7 @@ export const tetrisGame = {
     const text=`${Number(st.score||0)}点 ／ ${Number(st.totalLines||0)}行消去`;
     if(slot<0)return `<div class="tetris-spectator"><h2>👀 観戦モード</h2><p>今回は先着2人がプレイヤーです。次のゲームから参加できます。</p><p class="tetris-live-status">${text}</p></div>`;
     return `<div class="tetris-mobile-game">
-      <div class="tetris-mobile-info"><strong>${slot===0?'🟢':'🟠'} PLAYER ${slot+1}：${safe(room.players?.[uid]?.name||'プレイヤー')}</strong><span class="tetris-live-status">${text}</span></div>
+      <div class="tetris-mobile-info"><strong>${slot===0?'🟢':'🟠'} PLAYER ${slot+1}：${safe(room.players?.[uid]?.name||'プレイヤー')}</strong><span class="tetris-sync-status" role="status">同期準備中…</span></div>
       <div class="tetris-error" role="alert" hidden></div>
       <iframe class="fouru-tetris-mirror" id="fouru-tetris-mobile-frame" title="スマホ版 RETRO BLOCK" loading="eager"
         src="./src/games/tetris/retro_block_puzzle_v005_embed.html?fouru=mirror&seat=${slot}"></iframe>

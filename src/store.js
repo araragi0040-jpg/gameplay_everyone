@@ -49,6 +49,9 @@ class DemoStore {
     this.mutate(code,r=>{r.commands ||= {};r.commands[round] ||= {};r.commands[round][this.uid] ||= {};
       r.commands[round][this.uid][crypto.randomUUID()]={action,at:Date.now()};});
   }
+  async setTetrisReady(code,round){
+    this.mutate(code,r=>{r.ready ||= {};r.ready[round] ||= {};r.ready[round][this.uid]=Date.now();});
+  }
   async publishTetrisFrame(code,round,frame){
     this.mutate(code,r=>{r.live ||= {};r.live[round]=frame;});
   }
@@ -107,6 +110,9 @@ class FirebaseStore {
   async setInput(code,round,data){await this.api.set(this.R(`rooms/${code}/inputs/${round}/${this.uid}`),data);}
   async sendTetrisCommand(code,round,action){
     await this.api.set(this.api.push(this.R(`rooms/${code}/commands/${round}/${this.uid}`)),{action,at:Date.now()});
+  }
+  async setTetrisReady(code,round){
+    await this.api.set(this.R(`rooms/${code}/ready/${round}/${this.uid}`),Date.now());
   }
   async publishTetrisFrame(code,round,frame){
     await this.api.set(this.R(`rooms/${code}/live/${round}`),frame);

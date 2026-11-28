@@ -71,6 +71,41 @@ body.fouru-mirror.fouru-seat-0 .controller.p2,body.fouru-mirror.fouru-seat-1 .co
 body.fouru-mirror .overlay .primary{display:none!important}
 body.fouru-mirror .overlay p{margin-bottom:0}
 @media(max-height:740px){body.fouru-mirror .screen.duo{width:min(100%,calc(100dvh - 300px))}body.fouru-mirror .player-card .minis canvas{height:27px}}
+
+/* 4U v001.4: a single non-scrollable phone viewport. Keep original board & controls. */
+html:has(body.fouru-mirror),body.fouru-mirror{height:100%;max-height:100dvh;overflow:hidden;overscroll-behavior:none}
+body.fouru-mirror .shell{width:100%;height:100dvh;max-height:100dvh;padding:3px 4px 4px;overflow:hidden;display:flex;flex-direction:column}
+body.fouru-mirror .head{display:none!important}
+body.fouru-mirror .machine{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden;padding:4px 5px;box-shadow:none;border-radius:8px}
+body.fouru-mirror .stats{flex-shrink:0;gap:4px}
+body.fouru-mirror .stat{padding:3px 4px}
+body.fouru-mirror .stat small{font-size:7px;letter-spacing:0}
+body.fouru-mirror .stat strong{font-size:clamp(11px,3.5vw,16px);margin-top:1px}
+body.fouru-mirror .progress-shell{flex-shrink:0;height:4px;margin:3px 0 4px}
+body.fouru-mirror .players{flex-shrink:0;gap:4px;margin-bottom:3px}
+body.fouru-mirror .player-card{padding:2px 3px;border-radius:5px}
+body.fouru-mirror .player-card .card-title{font-size:8px;margin:0}
+body.fouru-mirror .minis canvas{height:18px!important}
+body.fouru-mirror .mini-label,body.fouru-mirror .mini-caption{font-size:7px;min-height:0}
+body.fouru-mirror .minis{gap:2px}
+body.fouru-mirror .player-info{font-size:7px;min-height:0;margin:0}
+body.fouru-mirror .play-area{flex:1;min-height:0;overflow:hidden;align-items:center;justify-content:center}
+body.fouru-mirror .bezel{padding:3px;box-shadow:none;border-width:1px;max-height:100%;max-width:100%}
+body.fouru-mirror .screen.duo,body.fouru-mirror .screen.solo{min-width:0!important;max-width:100%!important;width:var(--fouru-board-size,180px)!important}
+body.fouru-mirror .controls{flex-shrink:0;display:block;margin-top:3px}
+body.fouru-mirror .controller{padding:3px 5px;border-radius:6px}
+body.fouru-mirror .controller .ctrl-title{font-size:8px;margin-bottom:2px}
+body.fouru-mirror .controller-layout{justify-content:space-evenly;gap:4px}
+body.fouru-mirror .controller .dpad{--key-size:clamp(29px,9vw,44px)!important}
+body.fouru-mirror .controller .actions{gap:3px}
+body.fouru-mirror .controller .action{min-width:clamp(36px,11vw,51px);min-height:clamp(31px,8vw,42px);font-size:13px;border-radius:6px}
+body.fouru-mirror .controller .action span{font-size:6px}
+body.fouru-mirror .controller .key{font-size:15px}
+body.fouru-mirror .overlay{padding:5px}
+body.fouru-mirror .overlay h2{font-size:clamp(14px,4vw,19px)}
+body.fouru-mirror .overlay p{font-size:9px}
+@media(max-height:550px){body.fouru-mirror .mini-caption,body.fouru-mirror .player-info{display:none}body.fouru-mirror .controller .dpad{--key-size:27px!important}body.fouru-mirror .controller .action{min-height:29px}body.fouru-mirror .controller{padding:2px 4px}}
+
 </style>
 </head>
 <body>
@@ -607,22 +642,50 @@ function fourUPublishFrame(force=false){
   const serializeSpec=p=>p?{type:p.type,matrix:p.matrix,color:p.color,weird:!!p.weird}:null;
   window.parent.postMessage({type:'4u:tetris:frame',round:fourURound,snapshot:{
     mode:game.mode,ruleMode:game.ruleMode,playerCount:game.playerCount,stage:game.stage,score:game.score,totalLines:game.totalLines,
-    board:game.board,settings:game.settings,beamUsed:game.beamUsed,
+    // Firebase RTDB drops null cells. Use dense zero values so an empty board survives transport.
+    board:game.board.map(row=>row.map(cell=>cell===null?0:cell)),settings:game.settings,beamUsed:game.beamUsed,
     players:game.players.map(p=>({active:serializePiece(p.active),next:serializeSpec(p.next),held:serializeSpec(p.held),canHold:p.canHold,landed:p.landed})),
     sentAt:Date.now()
   }},location.origin);
 }
 let mirrorInitialized=false;
+function fourUFitMirror(){
+  if(!fourUIsMirror)return;
+  const shell=document.querySelector('.shell');
+  const machine=document.querySelector('.machine');
+  const stats=document.querySelector('.stats');
+  const progress=document.querySelector('.progress-shell');
+  const players=document.querySelector('.players');
+  const controls=document.querySelector('.controls');
+  const area=document.querySelector('.play-area');
+  const bezel=document.querySelector('.bezel');
+  if(!shell||!machine||!area||!bezel)return;
+  // Recalculate from the actual rendered elements, not a fixed phone size.
+  document.body.style.setProperty('--fouru-board-size','80px');
+  const shellHeight=window.innerHeight;
+  const h=el=>el?el.getBoundingClientRect().height:0;
+  const reserved=h(stats)+h(progress)+h(players)+h(controls)+44;
+  const available=Math.max(92,shellHeight-reserved);
+  const maxWidth=Math.max(100,window.innerWidth-30);
+  const count=game.playerCount===1?2:1;
+  const size=Math.floor(Math.max(72,Math.min(maxWidth,available/count)));
+  document.body.style.setProperty('--fouru-board-size',size+'px');
+}
+if(fourUIsMirror){
+ window.addEventListener('resize',fourUFitMirror);
+ window.addEventListener('orientationchange',()=>setTimeout(fourUFitMirror,100));
+ requestAnimationFrame(fourUFitMirror);
+}
 function fourUApplyMirror(snapshot){
   if(!fourUIsMirror || !snapshot || !Array.isArray(snapshot.board) || !Array.isArray(snapshot.players))return;
   if(!mirrorInitialized || game.playerCount!==snapshot.playerCount){
     game.mode='ready';setMode(snapshot.playerCount===1?1:2);
     setRuleMode(snapshot.ruleMode==='endless'?'endless':'score');mirrorInitialized=true;
   }
-  game.mode=['playing','paused','over','cleared','allclear','beaming'].includes(snapshot.mode)?snapshot.mode:'playing';
+  game.mode=['syncing','playing','paused','over','cleared','allclear','beaming'].includes(snapshot.mode)?snapshot.mode:'syncing';
   game.ruleMode=snapshot.ruleMode==='endless'?'endless':'score';
   game.stage=Math.max(1,Math.min(5,Number(snapshot.stage)||1));game.score=Number(snapshot.score)||0;
-  game.totalLines=Number(snapshot.totalLines)||0;game.board=snapshot.board;
+  game.totalLines=Number(snapshot.totalLines)||0;game.board=snapshot.board.map(row=>row.map(cell=>cell===0?null:cell));
   game.players=[0,1].map((idx)=>({idx,active:snapshot.players[idx]?.active||null,
     next:snapshot.players[idx]?.next||null,held:snapshot.players[idx]?.held||null,
     canHold:snapshot.players[idx]?.canHold!==false,landed:Number(snapshot.players[idx]?.landed)||0,fallTime:0}));
@@ -631,14 +694,14 @@ function fourUApplyMirror(snapshot){
   game.beamFx=null;
   if(game.mode==='playing'||game.mode==='beaming'){overlay.hidden=true;}
   else {
-    const labels={paused:['BREAK TIME','PAUSED','ホストの再開を待っています'],
+    const labels={syncing:['4U GAMES','同期準備中','全員のスマホが準備できたら始まります'],paused:['BREAK TIME','PAUSED','ホストの再開を待っています'],
       cleared:['STAGE COMPLETE','STAGE CLEAR!','PC側で次のステージへ進んでください'],
       allclear:['MISSION COMPLETE','ALL CLEAR!','おめでとうございます！'],
       over:['GAME OVER','GAME OVER','もう1回遊ぶ場合はホストが操作します']};
     const arr=labels[game.mode]||labels.over;
     showOverlay(arr[0],arr[1],arr[2],'PCで操作');
   }
-  updateUI();
+  updateUI();fourUFitMirror();
   // The player can only operate their assigned controller. Other controller remains visible on PC.
   document.querySelectorAll('.game-input').forEach(btn=>{
     if(Number(btn.dataset.player)!==fourUMirrorSeat)btn.disabled=true;
@@ -676,14 +739,26 @@ window.addEventListener('message',ev=>{
     fourURound=Number(msg.round)||0;
     fourULastReport=-Infinity;
     startStage(1,true);
+    // Preparation phase: show initial blocks, but never advance gravity yet.
+    game.mode='syncing';game.lastTime=0;
+    showOverlay('4U GAMES','端末と同期中','全員のスマホに盤面が届くと開始します','',false);
+    updateUI();
     fourUReport(true);fourUPublishFrame(true);
-  } else if(msg.type==='4u:tetris:input' && Number(msg.round)===fourURound) {
+  } else if(msg.type==='4u:tetris:go' && fourUEmbedded && Number(msg.round)===fourURound) {
+    if(game.mode==='syncing'){
+      game.mode='playing';game.lastTime=0;overlay.hidden=true;
+      updateUI();render();fourUReport(true);fourUPublishFrame(true);
+    }
+  } else if(msg.type==='4u:tetris:input' && Number(msg.round)===fourURound && game.mode==='playing') {
     const idx=Number(msg.player);
     if(Number.isInteger(idx) && idx>=0 && idx<game.playerCount && FOURU_ACTIONS.has(msg.action)) {
       action(idx,msg.action);fourUReport();fourUPublishFrame(true);
     }
   } else if(msg.type==='4u:tetris:mirror' && fourUIsMirror) {
-    fourUApplyMirror(msg.snapshot);
+    if(Array.isArray(msg.snapshot?.board)&&Array.isArray(msg.snapshot?.players)){
+      fourUApplyMirror(msg.snapshot);
+      window.parent.postMessage({type:'4u:tetris:mirrorApplied',round:Number(msg.round)},location.origin);
+    }
   }
 });
 if(fourUEmbedded) window.parent.postMessage({type:'4u:tetris:ready'},location.origin);
