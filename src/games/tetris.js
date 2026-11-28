@@ -6,8 +6,8 @@ const safe = v => escapeHtml(v??'');
 
 export const tetrisGame = {
   id:'tetris', icon:'🧱',title:'RETRO BLOCK テトリス',
-  subtitle:'スマホ2台で共通盤面を操作（1人でもプレイ可）',
-  info:'プレイヤー1・2が同じ盤面で同時操作。3人目以降は観戦できます。',
+  subtitle:'スマホに元のゲーム画面／PCには共有盤面',
+  info:'スマホで自分の盤面を見ながら操作。PCは2人の共有盤面を大きく映します。',
   lobby(room){
     const meta=room.meta;
     const mode=meta.tetrisRuleMode==='endless'?'endless':'score';
@@ -25,32 +25,32 @@ export const tetrisGame = {
     </div>`;
   },
   host(room){
+    if(room.meta.phase==='results'){
+      const st=room.live?.[room.meta.round]||room.meta.tetrisStatus||{};
+      return `<div class="tetris-results"><h2>🏁 テトリス終了</h2><p>スコア <strong>${Number(st.score||0).toLocaleString('ja-JP')}</strong> 点</p><p>消去ライン ${Number(st.totalLines||0)} 行</p><p class="small">「もう1回」で再戦、「ゲーム一覧」で次のゲームを選べます。</p></div>`;
+    }
     const slots=seats(room);
     const roster=slots.map((uid,i)=>`<span class="tetris-seat">${i===0?'🟢':'🟠'} P${i+1}: ${safe(room.players?.[uid]?.name||'参加者')}</span>`).join('');
     const st=room.meta?.tetrisStatus||{};
     return `<div class="tetris-host-top">${roster||'参加者がいません'}<span class="tetris-live-status">${Number(st.score||0)}点 / ${Number(st.totalLines||0)}行消去</span></div>
       <iframe id="fouru-tetris-frame" title="RETRO BLOCK 共有盤面" src="./src/games/tetris/retro_block_puzzle_v005_embed.html?fouru=1" loading="eager"></iframe>
-      <p class="small">盤面はPC側で処理します。プレイヤーは各自のスマホから操作してください。通信状況によって入力に遅延が生じることがあります。</p>`;
+      <p class="small">PCが正しい盤面を計算し、全スマホにも同じ盤面を反映します。プレイヤーは各自のスマホ画面で盤面を見ながら操作できます。</p>`;
   },
   player(room,uid){
+    if(room.meta.phase==='results'){
+      const st=room.live?.[room.meta.round]||room.meta.tetrisStatus||{};
+      return `<div class="tetris-results"><h2>🏁 おつかれさまでした！</h2><p>チーム得点 <strong>${Number(st.score||0).toLocaleString('ja-JP')}</strong> 点</p><p>消去ライン ${Number(st.totalLines||0)} 行</p><p class="muted">次のゲームをお待ちください。</p></div>`;
+    }
     const slot=seats(room).indexOf(uid);
     const st=room.meta?.tetrisStatus||{};
     const text=`${Number(st.score||0)}点 ／ ${Number(st.totalLines||0)}行消去`;
     if(slot<0)return `<div class="tetris-spectator"><h2>👀 観戦モード</h2><p>今回は先着2人がプレイヤーです。次のゲームから参加できます。</p><p class="tetris-live-status">${text}</p></div>`;
-    const cfg=room.meta.tetrisSettings?.[slot]||{};
-    const disabled=room.meta.phase!=='playing';
-    const control=(a,label,cls='',off=false)=>`<button type="button" class="tetris-control ${cls}" data-tetris-action="${a}" ${disabled||off?'disabled':''}>${label}</button>`;
-    return `<div class="tetris-player"><div class="tetris-player-heading"><strong>${slot===0?'🟢':'🟠'} PLAYER ${slot+1}</strong><span class="tetris-live-status">${text}</span></div>
-      <div class="tetris-buttons">
-        ${control('rotate','⟳ 回転','tetris-rotate')}
-        ${control('left','◀ 左','tetris-left')}
-        ${control('down','▼ 下','tetris-down',!!cfg.noVertical)}
-        ${control('right','右 ▶','tetris-right')}
-        ${control('drop','⤓ 一気に落とす','tetris-drop',!!cfg.noVertical)}
-        ${control('hold','KEEP','tetris-hold')}
-        ${control('beam','⚡ BEAM','tetris-beam',!cfg.beginner)}
-      </div>
-      <p class="tetris-note">左右・下は長押しで連続操作できます。画面はスクリーンを見ながら操作してください。</p>
+    return `<div class="tetris-mobile-game">
+      <div class="tetris-mobile-info"><strong>${slot===0?'🟢':'🟠'} PLAYER ${slot+1}：${safe(room.players?.[uid]?.name||'プレイヤー')}</strong><span class="tetris-live-status">${text}</span></div>
+      <div class="tetris-error" role="alert" hidden></div>
+      <iframe class="fouru-tetris-mirror" id="fouru-tetris-mobile-frame" title="スマホ版 RETRO BLOCK" loading="eager"
+        src="./src/games/tetris/retro_block_puzzle_v005_embed.html?fouru=mirror&seat=${slot}"></iframe>
+      <p class="tetris-note">自分のスマホに元のゲーム画面を表示しています。盤面はPCと同期します。操作に少し遅延が出る場合があります。</p>
     </div>`;
   }
 };

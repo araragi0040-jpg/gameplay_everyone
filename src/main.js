@@ -13,6 +13,33 @@ const ackPending=[];
 let ackTimer=null;
 let lastTetrisRound='';
 let lastStatusSignature='';
+let latestFrameToPublish=null;
+let publishingTetrisFrame=false;
+let mirrorLastSentKey='';
+async function flushTetrisFrame(){
+  if(publishingTetrisFrame)return;
+  publishingTetrisFrame=true;
+  try{
+    while(latestFrameToPublish){
+      const f=latestFrameToPublish;latestFrameToPublish=null;
+      if(state.room?.meta?.gameId!=='tetris'||state.room?.meta?.round!==f.round)continue;
+      await store.publishTetrisFrame(state.code,f.round,f.snapshot);
+    }
+  }catch(e){console.warn('Tetris frame publishing:',e);}
+  finally{publishingTetrisFrame=false;if(latestFrameToPublish)flushTetrisFrame();}
+}
+function sendMirrorFrame(force=false){
+  const frame=document.getElementById('fouru-tetris-mobile-frame');
+  if(!frame||!state.room||state.room.meta?.gameId!=='tetris')return;
+  const round=Number(state.room.meta.round)||0;
+  const snapshot=state.room.live?.[round];
+  if(!snapshot||frame.dataset.loaded!=='yes')return;
+  const key=round+':'+String(snapshot.sentAt||0);
+  if(!force&&mirrorLastSentKey===key)return;
+  mirrorLastSentKey=key;
+  frame.contentWindow?.postMessage({type:'4u:tetris:mirror',snapshot},location.origin);
+}
+
 const tetrisValidActions=new Set(['left','right','down','drop','rotate','hold','beam']);
 const repeatTimers=new Map();
 function stopTetrisRepeat(id){
@@ -80,13 +107,25 @@ function updateTetrisLive(room){
   document.querySelectorAll('.roster').forEach(x=>{
     x.innerHTML=Object.entries(room.players||{}).filter(([,p])=>p.online).map(([,p])=>`<span class="player-chip"><span class="online-dot"></span>${escapeHtml(p.name)}</span>`).join('');
   });
+  sendMirrorFrame();
   document.querySelectorAll('.room-sub').forEach(x=>x.textContent=`ルーム ${state.code} ・ ${getParticipants(room).length}人参加`);
 }
 window.addEventListener('message',e=>{
   const frame=document.getElementById('fouru-tetris-frame');
-  if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
-  if(e.data?.type==='4u:tetris:ready')startTetrisFrame();
-  if(e.data?.type==='4u:tetris:state'&&Number(e.data.round)===Number(state.room?.meta?.round)){
+  if(e.origin!==location.origin)return;
+  if(e.data?.type==='4u:tetris:ready'&&frame&&e.source===frame.contentWindow)startTetrisFrame();
+  const mobile=document.getElementById('fouru-tetris-mobile-frame');
+  if(e.data?.type==='4u:tetris:mirrorReady'&&mobile&&e.source===mobile.contentWindow&&e.origin===location.origin){
+    mobile.dataset.loaded='yes';sendMirrorFrame(true);
+  }
+  if(e.data?.type==='4u:tetris:playerInput'&&mobile&&e.source===mobile.contentWindow&&e.origin===location.origin){
+    const seat=state.room?.meta?.tetrisSeats?.indexOf(state.uid)??-1;
+    if(seat===Number(e.data.seat)&&tetrisValidActions.has(e.data.action))sendTetrisInput(e.data.action);
+  }
+  if(e.data?.type==='4u:tetris:frame'&&frame&&e.source===frame.contentWindow&&e.origin===location.origin&&state.hostWanted&&state.room?.meta?.hostUid===state.uid&&Number(e.data.round)===Number(state.room?.meta?.round)){
+    latestFrameToPublish={round:Number(e.data.round),snapshot:e.data.snapshot};flushTetrisFrame();
+  }
+  if(e.data?.type==='4u:tetris:state'&&frame&&e.source===frame.contentWindow&&Number(e.data.round)===Number(state.room?.meta?.round)){
     const v=e.data.status||{};
     const status={mode:String(v.mode||'ready'),score:Number(v.score)||0,stage:Number(v.stage)||1,
       ruleMode:String(v.ruleMode||'score'),totalLines:Number(v.totalLines)||0,level:Number(v.level)||1};
@@ -109,7 +148,7 @@ function alert(){return state.error?`<div class="error" role="alert">${escapeHtm
 function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p>${connectNotice()}
     <div class="entry-grid"><section class="panel entry-panel"><div class="entry-icon">🖥️</div><h2>ゲームを開催する</h2><p class="muted">プロジェクターにつなぐPCで操作します。</p><button class="btn primary full" data-action="create" ${state.loading?'disabled':''}>＋ 新しい部屋を作る</button></section>
     <section class="panel entry-panel"><div class="entry-icon">📱</div><h2>スマホから参加する</h2><p class="muted">QRを読み込むか、部屋番号を入力。</p><form id="room-form" class="join-inline"><input name="room" maxlength="6" placeholder="部屋番号 例：AB3CD4" autocomplete="off" value="${escapeHtml(state.code)}" required/><button class="btn secondary" type="submit">進む</button></form></section></div>
-    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.2</span></div></div>${alert()}`;}
+    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.3</span></div></div>${alert()}`;}
 function joinScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">🎮</div><div class="eyebrow">ROOM ${escapeHtml(state.code)}</div><h1>ゲームに参加しよう！</h1><p class="muted">好きなニックネームを入力してください。</p>
     <form id="join-form"><label for="nickname">ニックネーム（16文字まで）</label><input id="nickname" name="nickname" maxlength="16" autocomplete="nickname" placeholder="例：しゅう" value="${escapeHtml(localStorage.getItem('4u_games_name')||'')}" required autofocus/>
     <button class="btn primary full" type="submit">この名前で参加する</button></form><p class="small">アカウント登録は不要です。参加後はゲームが自動で切り替わります。</p></section>${alert()}</div>`;}
@@ -124,9 +163,10 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div>${tag(meta.phase==='playing'?'プレイ中':'結果表示',meta.phase==='playing'?'live-tag':'')} <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">もう1回</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.2 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.3 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
+ if(meta.gameId==='tetris'&&meta.phase==='playing')return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;
  return `${topbar()}<div class="player-layout">${roomHeader(false)}${alert()}<section class="panel player-panel"><div class="player-welcome">こんにちは、<strong>${escapeHtml(myName)}</strong> さん！</div>
  ${meta.phase==='lobby'?`<div class="wait-box"><div class="wait-emoji">🎲</div><h2>ゲームの開始を待っています</h2><p class="muted">次のゲーム：<strong>${escapeHtml(game.title)}</strong></p><p class="small">PCのホストが開始すると自動で切り替わります。</p></div>`:
  `<div class="player-game">${game.player(room,state.uid)}</div>`}</section>
@@ -139,9 +179,9 @@ function render(){
  const key=state.code+':'+role+':'+meta?.gameId+':'+meta?.phase+':'+meta?.round;
  const stableTetris=meta?.gameId==='tetris'&&meta?.phase==='playing';
  if(stableTetris&&key===renderedKey&&app.querySelector('.tetris-live-status')){
-   updateTetrisLive(state.room);syncTetrisCommands(state.room);return;
+   updateTetrisLive(state.room);syncTetrisCommands(state.room);sendMirrorFrame();return;
  }
- if(!stableTetris)stopAllTetrisRepeats();
+  if(!stableTetris){stopAllTetrisRepeats();mirrorLastSentKey='';}
  renderedKey=key;
  if(state.loading){app.innerHTML='<div class="loading-screen"><div class="spinner"></div><p>4U GAMESを準備しています…</p></div>';return;}
  if(!state.code){app.innerHTML=landing();return;}
@@ -149,7 +189,7 @@ function render(){
  const isHost=state.hostWanted && state.room.meta.hostUid===state.uid;
  const isParticipant=Boolean(state.room.players?.[state.uid]);
  app.innerHTML=isHost?hostUI():isParticipant?playerUI():joinScreen();
- if(stableTetris){updateTetrisLive(state.room);syncTetrisCommands(state.room);}
+  if(stableTetris){updateTetrisLive(state.room);syncTetrisCommands(state.room);sendMirrorFrame();}
 }
 function setError(err){state.error=(err?.message||String(err));console.error(err);render();}
 function setUrl(code,host){const u=new URL(location.href);u.search='';u.searchParams.set('room',code);if(host)u.searchParams.set('host','1');history.replaceState({},'',u);}
@@ -211,11 +251,17 @@ app.addEventListener('change',e=>{
 });
 app.addEventListener('load',e=>{
   if(e.target?.id==='fouru-tetris-frame')startTetrisFrame();
+  if(e.target?.id==='fouru-tetris-mobile-frame'){e.target.dataset.loaded='yes';sendMirrorFrame(true);}
 },true);
 function sendTetrisInput(action){
   if(state.room?.meta?.gameId!=='tetris'||state.room?.meta?.phase!=='playing'||
      !state.room.meta.tetrisSeats?.includes(state.uid)||!tetrisValidActions.has(action))return;
-  store.sendTetrisCommand(state.code,state.room.meta.round,action).catch(setError);
+  store.sendTetrisCommand(state.code,state.room.meta.round,action).catch(err=>{
+    console.warn('Tetris input denied:',err);
+    const target=document.querySelector('.tetris-error');
+    if(target){target.hidden=false;target.textContent='操作を送信できません：'+(err?.message||err);}
+    else setError(err);
+  });
 }
 app.addEventListener('pointerdown',e=>{
   const el=e.target.closest('[data-tetris-action]');
