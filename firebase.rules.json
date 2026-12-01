@@ -56,6 +56,44 @@
               ".validate": "newData.hasChildren(['mode','ruleMode','board','totalScore','survivalMs','at']) && newData.child('mode').isString() && newData.child('totalScore').isNumber() && newData.child('survivalMs').isNumber() && newData.child('at').isNumber()"
             }
           }
+        },
+        "ogiriSubmitted": {
+          "$q": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'ogiri' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '_' + root.child('rooms').child($room).child('meta').child('ogiri').child('question').val()) === $q && root.child('rooms').child($room).child('meta').child('ogiri').child('stage').val() === 'answering'",
+              ".validate": "newData.val() === true"
+            }
+          }
+        },
+        "ogiriVoted": {
+          "$q": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'ogiri' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '_' + root.child('rooms').child($room).child('meta').child('ogiri').child('question').val()) === $q && root.child('rooms').child($room).child('meta').child('ogiri').child('stage').val() === 'voting'",
+              ".validate": "newData.val() === true"
+            }
+          }
+        }
+      }
+    },
+    "ogiriPrivate": {
+      "$room": {
+        "$q": {
+          "answers": {
+            ".read": "auth != null && root.child('rooms').child($room).child('meta').child('hostUid').val() === auth.uid",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'ogiri' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '_' + root.child('rooms').child($room).child('meta').child('ogiri').child('question').val()) === $q && root.child('rooms').child($room).child('meta').child('ogiri').child('stage').val() === 'answering'",
+              ".validate": "newData.hasChildren(['id','kind','value','createdAt']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && (newData.child('kind').val() === 'text' || newData.child('kind').val() === 'draw') && newData.child('value').isString() && newData.child('value').val().length > 0 && newData.child('value').val().length <= 85000 && newData.child('createdAt').isNumber()"
+            }
+          },
+          "votes": {
+            ".read": "auth != null && root.child('rooms').child($room).child('meta').child('hostUid').val() === auth.uid",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'ogiri' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '_' + root.child('rooms').child($room).child('meta').child('ogiri').child('question').val()) === $q && root.child('rooms').child($room).child('meta').child('ogiri').child('stage').val() === 'voting' && newData.val() !== root.child('ogiriPrivate').child($room).child($q).child('answers').child(auth.uid).child('id').val()",
+              ".validate": "newData.isString() && newData.val().length <= 64 && root.child('rooms').child($room).child('ogiriPublic').child($q).child('answers').child(newData.val()).exists()"
+            }
+          }
         }
       }
     }

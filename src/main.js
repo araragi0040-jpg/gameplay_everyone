@@ -1,10 +1,14 @@
 import { store,storeMode } from './store.js';
 import { games,findGame } from './games/index.js';
 import { escapeHtml,getParticipants,joinLink } from './utils.js';
+import {ogiriGame,ogiriUI} from './games/ogiri.js';
+import {installOgiriStore} from './games/ogiri-store.js';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
 
 const app=document.getElementById('app');
+installOgiriStore(store,storeMode);
+let ogiriRenderSignature='';
 const params=new URLSearchParams(location.search);
 const state={code:params.get('room')?.toUpperCase().replace(/[^A-Z2-9]/g,'')||'',hostWanted:params.get('host')==='1', room:null,uid:'',loading:true,error:'',unsubscribe:null,joining:false};
 
@@ -233,7 +237,7 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.6 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.7 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;
@@ -251,6 +255,14 @@ function render(){
  const activeBattle=meta?.gameId==='tetris_battle'&&['preparing','playing'].includes(meta?.phase);
  const key=state.code+':'+role+':'+meta?.gameId+':'+((activeTetris||activeBattle)?'active':meta?.phase)+':'+meta?.round;
  const stableTetris=activeTetris;
+ const activeOgiri=meta?.gameId==='ogiri'&&meta?.phase==='playing';
+ const og=meta?.ogiri||{};
+ const questionKey=meta?.round+'_'+og.question;
+ const sig=activeOgiri && role==='player'
+   ? JSON.stringify([meta.round,og.stage,og.question,og.prompt,Boolean(state.room?.ogiriSubmitted?.[questionKey]?.[state.uid]),Boolean(state.room?.ogiriVoted?.[questionKey]?.[state.uid])])
+   : '';
+ if(activeOgiri && role==='player' && key===renderedKey && ogiriRenderSignature===sig && app.querySelector('.ogiri-player'))return;
+ ogiriRenderSignature=sig;
  document.body.classList.toggle('tetris-player-active',activeTetris&&role==='player'&&Boolean(state.room?.players?.[state.uid])&&Boolean(meta?.tetrisSeats?.includes(state.uid)));
  document.body.classList.toggle('battle-player-active',activeBattle&&role==='player'&&Boolean(state.room?.players?.[state.uid])&&Boolean(meta?.battleSeats?.includes(state.uid)));
  document.body.classList.toggle('battle-host-active',activeBattle&&role==='host');
@@ -270,6 +282,7 @@ function render(){
  app.innerHTML=isHost?hostUI():isParticipant?playerUI():joinScreen();
   if(stableTetris){updateTetrisLive(state.room);syncTetrisCommands(state.room);sendMirrorFrame();}
   if(activeBattle)battleController.update(state.room);
+  if(activeOgiri)ogiriUI.afterRender(app);
 }
 function setError(err){state.error=(err?.message||String(err));console.error(err);render();}
 function setUrl(code,host){const u=new URL(location.href);u.search='';u.searchParams.set('room',code);if(host)u.searchParams.set('host','1');history.replaceState({},'',u);}
@@ -292,12 +305,26 @@ function battleNext(meta){
 }
 async function runAction(el){
  const action=el.dataset.action,meta=state.room?.meta;
+ if(action?.startsWith('ogiri-') && meta?.gameId==='ogiri'){
+   // Debounce repeated clicks on the same host control until the Firebase write resolves.
+   if(el.dataset.pending==='1')return;
+   el.dataset.pending='1';el.disabled=true;
+   try{
+     if(action==='ogiri-cancel')await hostMeta({phase:'lobby'});
+     else await ogiriGame.onAction(action,{room:state.room,store,uid:state.uid,code:state.code},el.dataset);
+     if(action==='ogiri-input-mode'||action==='ogiri-clear'){
+       ogiriRenderSignature='';render();
+     }
+   }finally{el.dataset.pending='';el.disabled=false;}
+   return;
+ }
  switch(action){
   case 'create':await createRoom();break;
   case 'copy-link':{const link=joinLink(state.code);try{await navigator.clipboard.writeText(link);el.textContent='✓ コピーしました';setTimeout(()=>{if(el.isConnected)el.textContent='🔗 参加URLをコピー';},1700);}catch{window.prompt('参加URLをコピーしてください',link);}break;}
   case 'choose':if(meta?.phase==='lobby'&&games.some(g=>g.id===el.dataset.game))await hostMeta({gameId:el.dataset.game});break;
   case 'start':{
     const next=meta.gameId==='tetris_battle'?battleNext(meta):{phase:meta.gameId==='tetris'?'preparing':'playing',round:(meta.round||0)+1,startedAt:Date.now()};
+    if(meta.gameId==='ogiri')next.ogiri={stage:'config',revealMode:'sequential',question:0,total:5,voting:true,used:[],revealIds:[]};
     if(meta.gameId==='tetris'){
       const people=getParticipants(state.room);
       if(!people.length)throw Error('テトリスを始めるにはスマホから1人以上参加してください。');
@@ -307,9 +334,10 @@ async function runAction(el){
     }
     await hostMeta(next);break;
   }
-  case 'finish':await hostMeta({phase:'results'});break;
+  case 'finish':await hostMeta({phase:'results',...(meta.gameId==='ogiri'?{ogiri:{...(meta.ogiri||{}),stage:'final'}}:{})});break;
   case 'restart':{
     const next=meta.gameId==='tetris_battle'?battleNext(meta):{phase:meta.gameId==='tetris'?'preparing':'playing',round:(meta.round||0)+1,startedAt:Date.now()};
+    if(meta.gameId==='ogiri')next.ogiri={stage:'config',revealMode:'sequential',question:0,total:5,voting:true,used:[],revealIds:[]};
     if(meta.gameId==='tetris'){
       const online=getParticipants(state.room);
       if(!online.length)throw Error('スマホの参加者がいません。');
@@ -338,7 +366,13 @@ async function runAction(el){
   default:if(meta?.phase==='playing')await findGame(meta.gameId).onAction?.(action,{store,code:state.code,round:meta.round},el.dataset);
  }
 }
+app.addEventListener('input',e=>{if(state.room?.meta?.gameId==='ogiri')ogiriUI.onInput(e.target);});
 app.addEventListener('change',e=>{
+  const t=e.target.closest('[data-ogiri-voting]');
+  if(t && state.room?.meta?.gameId==='ogiri'){
+    ogiriGame.onAction('ogiri-voting',{room:state.room,store,uid:state.uid,code:state.code},{value:String(t.checked)}).catch(setError);
+    return;
+  }
   const b=e.target.closest('[data-battle-setting]');
   if(b&&state.room?.meta?.gameId==='tetris_battle'&&state.room?.meta?.phase==='lobby'&&state.room?.meta?.hostUid===state.uid){
     const idx=Number(b.dataset.seat), key=b.dataset.battleSetting;
