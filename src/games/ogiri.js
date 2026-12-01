@@ -69,7 +69,8 @@ function playerView(room,uid){
   ${draft.mode==='text'?`<textarea id="ogiri-text" maxlength="180" placeholder="面白い回答を入力しよう！" rows="5">${h(draft.text)}</textarea>`:
    `<canvas id="ogiri-canvas" width="720" height="380" aria-label="手書き回答欄"></canvas><button class="btn outline" data-action="ogiri-clear">手書きを消す</button>`}
   ${meSubmitted?'<p class="ogiri-success">回答を送信済みです。締切までは再送信できます。</p>':''}
-  ${draft.error?`<p class="ogiri-error">${h(draft.error)}</p>`:''}
+  ${draft.error?`<p class="ogiri-error" role="alert">${h(draft.error)}</p>`:''}
+  <div class="ogiri-send-status" role="status" aria-live="polite">${draft.sending?'送信しています…':''}</div>
   <button class="btn primary ogiri-big" data-action="ogiri-submit" ${draft.sending?'disabled':''}>${meSubmitted?'回答を更新する':'回答を送信'}</button>
   <p class="ogiri-help">回答は発表まで他の参加者には公開されません。</p></div>`;
  }
@@ -101,7 +102,7 @@ const outGame={
     const kind=draft.mode;const value=kind==='draw'?makeDrawing():draft.text.trim();
     if(!value||kind==='draw'&&!draft.painted)throw Error('回答を入力してください。');
     if(value.length>85000)throw Error('画像が大きすぎます。もう少し小さく描いてください。');
-    draft.sending=true;
+    draft.error='';draft.sending=true;
     try{
       const answerIdKey=`ogiri-answer-${room.meta.hostUid}-${questionKey(room)}-${uid}`;
       const id=sessionStorage.getItem(answerIdKey)||idRand();
@@ -202,4 +203,9 @@ function initOgiriCanvas(root=document){
 function afterRender(app){initOgiriCanvas(app);}
 function onInput(el){if(el.id==='ogiri-text')draft.text=el.value;}
 export const ogiriGame=outGame;
-export const ogiriUI={afterRender,onInput};
+export const ogiriUI={
+ afterRender,onInput,
+ setSendError(message){draft.error=String(message||'送信に失敗しました。');draft.sending=false;},
+ clearSendError(){draft.error='';},
+ getSendError(){return draft.error;}
+};

@@ -237,7 +237,7 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.7 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.8 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;
@@ -259,7 +259,7 @@ function render(){
  const og=meta?.ogiri||{};
  const questionKey=meta?.round+'_'+og.question;
  const sig=activeOgiri && role==='player'
-   ? JSON.stringify([meta.round,og.stage,og.question,og.prompt,Boolean(state.room?.ogiriSubmitted?.[questionKey]?.[state.uid]),Boolean(state.room?.ogiriVoted?.[questionKey]?.[state.uid])])
+   ? JSON.stringify([meta.round,og.stage,og.question,og.prompt,Boolean(state.room?.ogiriSubmitted?.[questionKey]?.[state.uid]),Boolean(state.room?.ogiriVoted?.[questionKey]?.[state.uid]),state.error,ogiriUI.getSendError()])
    : '';
  if(activeOgiri && role==='player' && key===renderedKey && ogiriRenderSignature===sig && app.querySelector('.ogiri-player'))return;
  ogiriRenderSignature=sig;
@@ -309,11 +309,32 @@ async function runAction(el){
    // Debounce repeated clicks on the same host control until the Firebase write resolves.
    if(el.dataset.pending==='1')return;
    el.dataset.pending='1';el.disabled=true;
+   const isSubmit=action==='ogiri-submit';
+   const status=el.closest('.ogiri-player')?.querySelector('.ogiri-send-status');
+   if(isSubmit){ogiriUI.clearSendError();if(status){status.textContent='送信しています…';status.classList.remove('is-error');}}
    try{
      if(action==='ogiri-cancel')await hostMeta({phase:'lobby'});
-     else await ogiriGame.onAction(action,{room:state.room,store,uid:state.uid,code:state.code},el.dataset);
+     else {
+       const performed=await ogiriGame.onAction(action,{room:state.room,store,uid:state.uid,code:state.code},el.dataset);
+       if(isSubmit && performed!==true)throw Error('回答受付中ではありません。ホストの画面で現在の問題を確認してください。');
+     }
+     if(isSubmit){
+       state.error='';
+       // Show success immediately; the Firebase room subscription then updates the submitted count.
+       if(status){status.textContent='✓ 回答を送信しました。';status.classList.remove('is-error');}
+     }
      if(action==='ogiri-input-mode'||action==='ogiri-clear'){
        ogiriRenderSignature='';render();
+     }
+   }catch(err){
+     const reason=String(err?.message||err||'送信できませんでした。');
+     if(isSubmit){
+       // Preserve the current textarea/canvas so that the user can retry safely.
+       ogiriUI.setSendError(reason);
+       if(status){status.textContent='送信できませんでした：'+reason;status.classList.add('is-error');}
+       console.error('ogiri submit:',err);
+     }else{
+       state.error=reason;ogiriRenderSignature='';render();console.error('ogiri:',err);
      }
    }finally{el.dataset.pending='';el.disabled=false;}
    return;

@@ -5,12 +5,24 @@ export function installOgiriStore(store,mode){
     // Existing FirebaseStore sets api/db during async init(), after this plugin is imported.
     const ref=path=>store.R(path);
     store.ogiriSubmit=async (code,key,answer)=>{
-      await store.api.set(ref(`ogiriPrivate/${code}/${key}/answers/${store.uid}`),answer);
-      await store.api.set(ref(`rooms/${code}/ogiriSubmitted/${key}/${store.uid}`),true);
+      try {
+        await store.api.set(ref(`ogiriPrivate/${code}/${key}/answers/${store.uid}`),answer);
+      } catch(err){
+        throw ogiriStoreError(err,'回答本文の保存');
+      }
+      try {
+        await store.api.set(ref(`rooms/${code}/ogiriSubmitted/${key}/${store.uid}`),true);
+      } catch(err){
+        throw ogiriStoreError(err,'提出済み状態の更新');
+      }
     };
     store.ogiriVote=async (code,key,id)=>{
-      await store.api.set(ref(`ogiriPrivate/${code}/${key}/votes/${store.uid}`),id);
-      await store.api.set(ref(`rooms/${code}/ogiriVoted/${key}/${store.uid}`),true);
+      try {
+        await store.api.set(ref(`ogiriPrivate/${code}/${key}/votes/${store.uid}`),id);
+      } catch(err){throw ogiriStoreError(err,'投票先の保存');}
+      try {
+        await store.api.set(ref(`rooms/${code}/ogiriVoted/${key}/${store.uid}`),true);
+      } catch(err){throw ogiriStoreError(err,'投票済み状態の更新');}
     };
     store.ogiriGetAnswers=async(code,key)=>(await store.api.get(ref(`ogiriPrivate/${code}/${key}/answers`))).val()||{};
     store.ogiriGetVotes=async(code,key)=>(await store.api.get(ref(`ogiriPrivate/${code}/${key}/votes`))).val()||{};
@@ -28,3 +40,19 @@ export function installOgiriStore(store,mode){
   }
   return store;
 }
+
+/** Preserve original Firebase error details while giving actionable UI messages. */
+function ogiriStoreError(cause,step){
+ const code=String(cause?.code||'');
+ const msg=String(cause?.message||cause||'不明なエラー');
+ let explanation=msg;
+ if(/permission.denied|permission_denied|permission denied/i.test(code+' '+msg)){
+   explanation='Firebaseの書き込み権限がありません。Firebase → Realtime Database → ルールで、v001.8同梱の firebase.rules.json 全体が公開されているか確認してください。';
+ }else if(/network|unavailable|disconnected|offline/i.test(code+' '+msg)){
+   explanation='ネットワーク接続が不安定です。通信状態を確認して、もう一度送信してください。';
+ }
+ const error=new Error(`${step}に失敗：${explanation}`);
+ error.cause=cause;error.code=code;
+ return error;
+}
+export {ogiriStoreError};
