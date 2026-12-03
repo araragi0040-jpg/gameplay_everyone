@@ -17,3 +17,19 @@ body.blackjack-player-active,body.blackjack-player-active #app{height:100dvh;max
 .bj-auto-status{margin:12px 0 0;padding:12px 15px;background:#ecf7f2;border:1px solid #b6dfce;border-radius:13px;color:#154c3a;font-size:13px;text-align:center}
 .bj-auto-status b{display:block;font-size:15px}.bj-auto-status small{display:block;color:#487b6a;margin-top:5px}
 .bj-host .bj-seat .bj-cards[data-spectator-cards="hidden"] .bj-card-back{background:repeating-linear-gradient(45deg,#174c88,#174c88 5px,#2f6eaa 5px,#2f6eaa 10px)}
+
+/* v001.18: configure rounds before starting; discreet secret-BET command. */
+.bj-lobby-rounds{background:#f5f8fd;border:1px solid #dce7f5;border-radius:14px;padding:13px 16px;margin:10px 0 14px}
+.bj-lobby-rounds>b,.bj-lobby-rounds>label>b{color:#233d61;font-size:15px}
+.bj-round-presets{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.bj-round-presets .btn{min-width:65px;padding:8px 12px}
+.bj-round-custom{display:flex;align-items:center;gap:10px;color:#526b83;font-weight:700;font-size:13px}
+.bj-round-custom input{max-width:100px;padding:8px 10px;border:1px solid #c8d5e4;border-radius:9px;font:inherit;background:#fff}
+.bj-bet-tap-zone{user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.bj-allin-active{color:#fff3a5!important;font-weight:900}
+.bj-solo-setup{width:min(95%,440px);margin:auto;display:flex;flex-direction:column;gap:13px;padding:22px;background:#0b644a;color:#fff;border-radius:18px;align-items:stretch;text-align:center}
+.bj-solo-setup h2{font-size:25px;margin:2px 0}
+.bj-solo-setup p{font-size:13px;color:#d6eadd}
+.bj-solo-setup label{font-size:13px;font-weight:800}
+.bj-solo-setup input{font-size:22px;text-align:center;padding:11px;border:1px solid #a9c7b8;border-radius:12px;color:#162f26;background:white}
+.bj-solo-setup button{margin-top:6px;align-self:center}

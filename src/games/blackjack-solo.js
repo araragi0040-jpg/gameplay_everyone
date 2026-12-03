@@ -4,7 +4,7 @@
  * Room/host/player/store are simulated strictly in memory; no Firebase, localStorage,
  * or second copy of blackjack gameplay logic is used.
  */
-import {blackjackGame} from './blackjack.js?v=00117';
+import {blackjackGame,blackjackRounds,createBlackjackSecretTapHandler} from './blackjack.js?v=00118';
 
 const HOST='bj-local-host';
 const YOU='bj-local-player';
@@ -14,7 +14,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 export function mountBlackjackSolo(root){
   let room={},privateData={},disposed=false,working=false,clicking=false,error='';
-  let lastHTML='',timer=0;
+  let lastHTML='',timer=0,started=false,roundCount=10;
+  const tryBlackjackAllInTap=createBlackjackSecretTapHandler();
   const setAt=(object,path,value)=>{
     const parts=path.split('/');let node=object;
     for(const key of parts.slice(0,-1))node=node[key]??={};
@@ -47,23 +48,28 @@ export function mountBlackjackSolo(root){
   const ctxHost=()=>({room,store,uid:HOST,code:CODE});
   const ctxPlayer=()=>({room,store,uid:YOU,code:CODE});
   function initialize(){
-    privateData={};error='';
+    privateData={};error='';started=true;
     room={meta:{hostUid:HOST,gameId:'blackjack',phase:'playing',round:Date.now()},players:{[YOU]:{name:'あなた',joinedAt:1,online:true}}};
-    room.blackjack=blackjackGame.createMatch(room,room.meta.round);
+    room.blackjack=blackjackGame.createMatch(room,room.meta.round,roundCount);
     lastHTML='';draw();
   }
   function draw(){
     if(disposed)return;
+    if(!started){
+      const html=`<section class="bj-solo-setup"><h2>🃏 ブラックジャック</h2><p>ゲーム開始前にラウンド数を指定してください。</p><label for="solo-bj-round-count">ラウンド数（1〜30）</label><input id="solo-bj-round-count" type="number" min="1" max="30" step="1" value="${roundCount}" /><button class="bj-phone-action" type="button" data-solo-bj="start">▶ プレイ開始</button></section>`;
+      if(html!==lastHTML){lastHTML=html;root.innerHTML=html;}
+      return;
+    }
     const s=room.blackjack;
     const other=s?.stage==='syncing'?'準備中':s?.stage==='betting'?'ベット選択':s?.stage==='player'?'プレイ中':s?.stage==='dealer'?'ディーラー':'結果表示';
-    const next=s?.stage==='settlement'?'<span class="solo-bj-next">次のラウンドへ自動で進みます…</span>':s?.stage==='final'?'<button class="solo-bj-next" type="button" data-solo-bj="reset">最初からプレイ ›</button>':'';
-    const html=`<div class="solo-bj-tools"><span>🃏 ${esc(other)} <small>${s?.stage==='syncing'?'':'ROUNDS '+(s?.roundNo||1)+'/10'}</small></span>${next}</div>
+    const next=s?.stage==='settlement'?'<span class="solo-bj-next">次のラウンドへ自動で進みます…</span>':s?.stage==='final'?'<button class="solo-bj-next" type="button" data-solo-bj="reset">設定してもう一度 ›</button>':'';
+    const html=`<div class="solo-bj-tools"><span>🃏 ${esc(other)} <small>${s?.stage==='syncing'?'':'ROUNDS '+(s?.roundNo||1)+'/'+s.totalRounds}</small></span>${next}</div>
       ${error?`<div class="solo-bj-error" role="alert">${esc(error)}</div>`:''}
       <div class="blackjack-phone-layout">${blackjackGame.player(room,YOU)}</div>`;
     if(html!==lastHTML){lastHTML=html;root.innerHTML=html;}
   }
   async function pulse(){
-    if(disposed||working||clicking)return;
+    if(disposed||!started||working||clicking)return;
     working=true;
     try{
       await blackjackGame.syncHost(ctxHost());
@@ -78,10 +84,24 @@ export function mountBlackjackSolo(root){
     finally{working=false;draw();}
   }
   async function onClick(e){
+    if(started&&!clicking){
+      const isSecret=tryBlackjackAllInTap(e,room,YOU,async()=>{
+        clicking=true;
+        try{await blackjackGame.onAction('blackjack-bet',ctxPlayer(),{value:'-1'});error='';}
+        catch(err){error=err.message||String(err);console.error(err);}
+        finally{clicking=false;draw();void pulse();}
+      });
+      void isSecret.catch(err=>{error=err.message||String(err);draw();});
+    }
     const el=e.target.closest('button[data-action],button[data-solo-bj]');
     if(!el||disposed||clicking||el.disabled)return;
     const solo=el.dataset.soloBj;
-    if(solo==='reset'){initialize();void pulse();return;}
+    if(solo==='reset'){started=false;room={};lastHTML='';draw();return;}
+    if(solo==='start'){
+      const n=Number(root.querySelector('#solo-bj-round-count')?.value);
+      if(!Number.isInteger(n)||n<1||n>30){error='ラウンド数は1〜30の整数で指定してください。';draw();return;}
+      roundCount=blackjackRounds(n);initialize();void pulse();return;
+    }
     const action=el.dataset.action;
     if(!action?.startsWith('blackjack-'))return;
     clicking=true;el.disabled=true;error='';
@@ -93,7 +113,7 @@ export function mountBlackjackSolo(root){
     finally{clicking=false;draw();void pulse();}
   }
   root.addEventListener('click',onClick);
-  initialize();void pulse();
+  draw();
   timer=setInterval(pulse,150);
   return ()=>{disposed=true;clearInterval(timer);root.removeEventListener('click',onClick);};
 }
