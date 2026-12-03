@@ -1,3 +1,11 @@
+# 4U GAMES v001.13｜ブラックジャック統合版
+
+添付のブラックジャックv001を、既存の4U GAMES v001.12へ統合しました。マルチプレイと1台お試しプレイは**同じカード画面とルール**を利用します。詳細は [`README_BLACKJACK_INTEGRATED.md`](README_BLACKJACK_INTEGRATED.md) をご覧ください。
+
+**重要**：今回ブラックジャック用のFirebase権限が追加されています。GitHubの更新だけでは反映されないため、Firebase ConsoleのRealtime Databaseルールも公開してください。接続設定済みの`src/config.js`は上書き不要です。
+
+---
+
 # 4U GAMES v001.12｜消しゴム飛ばし表示統一
 
 シングルプレイの消しゴム飛ばしを、マルチプレイと同じスマホ画面・キャンバス描画へ統一しました。詳しくは [`README_ERASER_UI_UNIFIED.md`](README_ERASER_UI_UNIFIED.md) を参照してください。Firebaseルールの変更は不要です。

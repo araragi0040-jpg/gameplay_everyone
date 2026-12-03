@@ -95,6 +95,30 @@
           "$round": {
             ".validate": "newData.hasChildren(['round','phase','erasers','turnToken','seq','shots','at']) && newData.child('round').isNumber() && newData.child('turnToken').isNumber() && newData.child('seq').isNumber() && newData.child('shots').isNumber() && newData.child('at').isNumber() && (newData.child('phase').val() === 'ready' || newData.child('phase').val() === 'moving' || newData.child('phase').val() === 'over')"
           }
+        },
+        "blackjackReady": {
+          "$match": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'blackjack' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $match",
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
+        },
+        "blackjackBets": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'blackjack' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('blackjack').child('stage').val() === 'betting' && (root.child('rooms').child($room).child('blackjack').child('matchKey').val() + '_' + root.child('rooms').child($room).child('blackjack').child('roundNo').val()) === $key",
+              ".validate": "newData.isNumber() && (newData.val() === 10 || newData.val() === 50 || newData.val() === 100 || newData.val() === 200) && newData.val() <= root.child('rooms').child($room).child('blackjack').child('players').child($uid).child('chips').val()"
+            }
+          }
+        },
+        "blackjackActions": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'blackjack' && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('blackjack').child('stage').val() === 'player' && root.child('rooms').child($room).child('blackjack').child('currentUid').val() === auth.uid && (root.child('rooms').child($room).child('blackjack').child('matchKey').val() + '_' + root.child('rooms').child($room).child('blackjack').child('roundNo').val()) === $key",
+              ".validate": "newData.hasChildren(['id','type','hand','turnToken','at']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && (newData.child('type').val() === 'hit' || newData.child('type').val() === 'stand' || newData.child('type').val() === 'double' || newData.child('type').val() === 'split') && newData.child('hand').isNumber() && newData.child('hand').val() === root.child('rooms').child($room).child('blackjack').child('currentHand').val() && newData.child('turnToken').isNumber() && newData.child('turnToken').val() === root.child('rooms').child($room).child('blackjack').child('turnToken').val() && newData.child('at').isNumber()"
+            }
+          }
         }
       }
     },
@@ -118,6 +142,12 @@
             }
           }
         }
+      }
+    },
+    "blackjackPrivate": {
+      "$room": {
+        ".read": "auth != null && root.child('rooms').child($room).child('meta').child('hostUid').val() === auth.uid",
+        ".write": "auth != null && root.child('rooms').child($room).child('meta').child('hostUid').val() === auth.uid"
       }
     }
   }

@@ -1,0 +1,335 @@
+/**
+ * 4U GAMES Blackjack module v001
+ * - Shared 6-deck shoe; reshuffle before a round when remaining cards fall below the cut line.
+ * - Host is authoritative for shoe/dealer hole card and all chip/hand state.
+ * - Player devices only write ready/bet/action requests.
+ */
+import {
+  BLACKJACK_BETS,BLACKJACK_CUT_REMAINING,BLACKJACK_DECKS,BLACKJACK_MIN_BET,
+  BLACKJACK_START_CHIPS,BLACKJACK_TOTAL_ROUNDS,canSplitCards,createShoe,handValue,
+  isNaturalBlackjack,parseCard,resolveHand,roundKey
+} from './blackjack-data.js';
+
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=v=>JSON.parse(JSON.stringify(v));
+let hostBusy=false;
+
+function onlineParticipants(room){return Object.entries(room?.players||{}).filter(([,p])=>p?.online).sort((a,b)=>(a[1].joinedAt||0)-(b[1].joinedAt||0));}
+function bj(room){return room?.blackjack||null;}
+function nameOf(room,uid){return room?.players?.[uid]?.name||'参加者';}
+function readyMap(room,state){return room?.blackjackReady?.[String(state.matchKey)]||{};}
+function betMap(room,state){return room?.blackjackBets?.[roundKey(state.matchKey,state.roundNo)]||{};}
+function actionMap(room,state){return room?.blackjackActions?.[roundKey(state.matchKey,state.roundNo)]||{};}
+function currentUid(state){return state?.currentUid||state?.seats?.[state.currentSeat]||'';}
+function currentPlayer(state){return state?.players?.[currentUid(state)];}
+function currentHand(state){return currentPlayer(state)?.hands?.[state.currentHand]||null;}
+function activeForBet(room,state,uid){return Number(state.players?.[uid]?.chips||0)>=BLACKJACK_MIN_BET&&room?.players?.[uid]?.online===true;}
+function fmtChips(v){const n=Number(v)||0;return Number.isInteger(n)?n.toLocaleString('ja-JP'):n.toFixed(1);}
+function totalLabel(cards){const v=handValue(cards);return v.bust?'BUST':String(v.total);}
+function cardView(card,hidden=false){
+  if(hidden)return '<span class="bj-card bj-card-back" aria-label="伏せ札">4U</span>';
+  const c=parseCard(card),red=c.suitId==='H'||c.suitId==='D';
+  return `<span class="bj-card ${red?'red':''}" aria-label="${h(c.rank+c.symbol)}"><b>${h(c.rank)}</b><i>${h(c.symbol)}</i></span>`;
+}
+function cardsView(cards=[],hiddenCount=0){return `<div class="bj-cards">${cards.map(c=>cardView(c)).join('')}${Array.from({length:hiddenCount},()=>cardView('',true)).join('')}</div>`;}
+function resultLabel(hand){return hand?.label||({blackjack:'BLACKJACK',win:'WIN',push:'PUSH',lose:'LOSE',bust:'BUST'}[hand?.result]||'');}
+
+export function createBlackjackMatch(room,matchKey){
+  const seats=onlineParticipants(room).slice(0,8).map(([uid])=>uid);
+  const players={};
+  for(const uid of seats)players[uid]={chips:BLACKJACK_START_CHIPS,bet:0,hands:[],roundDelta:0,roundStatus:'waiting'};
+  return {
+    version:1,stage:'syncing',matchKey:String(matchKey),roundNo:0,totalRounds:BLACKJACK_TOTAL_ROUNDS,
+    decks:BLACKJACK_DECKS,cutRemaining:BLACKJACK_CUT_REMAINING,startChips:BLACKJACK_START_CHIPS,
+    seats,players,dealer:{cards:[],hiddenCount:0,status:'waiting'},currentSeat:0,currentHand:0,currentUid:'',turnToken:0,
+    shoeRemaining:BLACKJACK_DECKS*52,privateReady:false,message:'スマホの同期を待っています。',updatedAt:Date.now()
+  };
+}
+
+function lobbyView(){
+  return `<div class="bj-lobby"><div><b>🃏 6デッキ・シュー制</b><span>残り約25%で次ラウンド前に自動シャッフル</span></div><div><b>💰 1,000チップ</b><span>10ラウンド終了時の所持チップで順位決定</span></div><div><b>🎯 基本ルール</b><span>HIT / STAND / DOUBLE / SPLIT、BJ 3:2、S17</span></div></div>`;
+}
+
+function hostView(room){
+  const s=bj(room);
+  if(!s)return '<section class="bj-host"><p>ブラックジャックを準備しています…</p></section>';
+  const ready=readyMap(room,s);
+  const readySeats=s.seats.filter(uid=>ready[uid]&&room.players?.[uid]?.online===true);
+  const missing=s.seats.filter(uid=>!ready[uid]||room.players?.[uid]?.online!==true);
+  if(s.stage==='syncing')return `<section class="bj-host"><div class="bj-host-title"><span>♠ CASINO 4U</span><h2>BLACKJACK</h2></div>
+    <div class="bj-sync"><strong>端末同期 ${readySeats.length} / ${s.seats.length}</strong><p>${missing.length?`待機：${missing.map(uid=>h(nameOf(room,uid))).join('・')}`:'全員の準備が完了しました。'}</p><small>山札：${s.privateReady?'準備完了 ✓':'準備中…'}</small></div>
+    <button class="btn primary bj-host-mainbtn" data-action="blackjack-open-betting" ${readySeats.length===s.seats.length&&s.seats.length&&s.privateReady?'':'disabled'}>テーブルを開始</button></section>`;
+  if(s.stage==='final')return finalHost(room,s);
+  const dealerCards=s.dealer?.cards||[];
+  const dealerTotal=s.dealer?.hiddenCount?`${dealerCards.length?totalLabel(dealerCards):'-'} + ?`:dealerCards.length?totalLabel(dealerCards):'-';
+  const current=currentUid(s);
+  const bets=betMap(room,s);
+  const onlineSolvent=s.seats.filter(uid=>activeForBet(room,s,uid));
+  const betComplete=onlineSolvent.length>0&&onlineSolvent.every(uid=>BLACKJACK_BETS.includes(Number(bets[uid]))&&Number(bets[uid])<=Number(s.players?.[uid]?.chips||0));
+  return `<section class="bj-host"><div class="bj-table-head"><div><span>ROUND ${s.roundNo} / ${s.totalRounds}</span><b>${stageText(s.stage)}</b></div><div class="bj-shoe">🂠 残り ${Number(s.shoeRemaining)||0} 枚</div></div>
+    <div class="bj-dealer"><div class="bj-seat-label">DEALER <strong>${dealerTotal}</strong></div>${cardsView(dealerCards,Number(s.dealer?.hiddenCount)||0)}</div>
+    <div class="bj-player-grid">${s.seats.map(uid=>hostPlayerCard(room,s,uid,current,bets)).join('')}</div>
+    ${s.stage==='betting'?`<div class="bj-host-controls"><div><b>ベット待ち ${onlineSolvent.filter(uid=>BLACKJACK_BETS.includes(Number(bets[uid]))).length}/${onlineSolvent.length}</b><small>オフラインの参加者はこのラウンドを自動で休みます。</small></div><button class="btn primary bj-host-mainbtn" data-action="blackjack-deal" ${betComplete?'':'disabled'}>カードを配る</button></div>`:''}
+    ${s.stage==='player'&&current&&room.players?.[current]?.online!==true?`<div class="bj-host-controls warning"><div><b>${h(nameOf(room,current))} さんが切断中</b><small>復帰を待つか、この手をスタンド扱いにして進行できます。</small></div><button class="btn secondary" data-action="blackjack-skip">スタンド扱いで進める</button></div>`:''}
+    ${s.stage==='settlement'?`<div class="bj-host-controls"><div><b>ラウンド結果</b><small>各スマホにも結果が表示されています。</small></div><button class="btn primary bj-host-mainbtn" data-action="blackjack-next-round">${s.roundNo>=s.totalRounds?'最終結果へ':'次のラウンド'}</button></div>`:''}
+    <p class="bj-message">${h(s.message||'')}</p></section>`;
+}
+
+function hostPlayerCard(room,s,uid,current,bets){
+  const p=s.players?.[uid]||{};
+  const hands=p.hands||[];
+  const isTurn=s.stage==='player'&&uid===current;
+  const offline=room.players?.[uid]?.online!==true;
+  const bet=s.stage==='betting'?Number(bets[uid]||0):Number(p.bet||0);
+  return `<article class="bj-seat ${isTurn?'turn':''} ${offline?'offline':''}"><header><span>${h(nameOf(room,uid))}${offline?'（切断）':''}</span><strong>💰 ${fmtChips(p.chips)}</strong></header>
+    <div class="bj-seat-bet">BET ${bet?fmtChips(bet):'-'}</div>
+    ${hands.length?hands.map((hand,i)=>`<div class="bj-hand ${isTurn&&i===s.currentHand?'active':''}">${hands.length>1?`<small>HAND ${i+1}</small>`:''}${cardsView(hand.cards||[])}<div class="bj-hand-foot"><b>${totalLabel(hand.cards||[])}</b><span class="result ${h(hand.result||'')}">${h(resultLabel(hand))}</span><em>BET ${fmtChips(hand.bet||0)}</em></div></div>`).join(''):`<div class="bj-empty-hand">${p.roundStatus==='eliminated'?'チップ不足':p.roundStatus==='sittingOut'?'このラウンドは休み':'待機中'}</div>`}
+    ${Number(p.roundDelta)?`<div class="bj-delta ${p.roundDelta>0?'plus':'minus'}">${p.roundDelta>0?'+':''}${fmtChips(p.roundDelta)}</div>`:''}</article>`;
+}
+
+function finalHost(room,s){
+  const ranking=s.seats.map(uid=>({uid,name:nameOf(room,uid),chips:Number(s.players?.[uid]?.chips||0)})).sort((a,b)=>b.chips-a.chips);
+  return `<section class="bj-host bj-final"><div class="bj-host-title"><span>🏆 FINAL RESULT</span><h2>BLACKJACK</h2></div><div class="bj-ranking">${ranking.map((x,i)=>`<div><span>${i+1}位　${h(x.name)}</span><strong>💰 ${fmtChips(x.chips)}</strong></div>`).join('')}</div><p>「もう1回」で新しいシューと1,000チップから再戦できます。</p></section>`;
+}
+
+function playerView(room,uid){
+  const s=bj(room),me=s?.players?.[uid];
+  if(!s)return '<section class="bj-phone"><p>ブラックジャックを準備しています…</p></section>';
+  if(!s.seats.includes(uid))return `<section class="bj-phone bj-center"><h2>🃏 BLACKJACK</h2><p>このゲーム開始後に参加したため、現在は観戦中です。</p><p>次のゲーム開始時に参加できます。</p></section>`;
+  if(s.stage==='final'){
+    const ranking=s.seats.map(x=>({uid:x,chips:Number(s.players?.[x]?.chips||0)})).sort((a,b)=>b.chips-a.chips);
+    const pos=ranking.findIndex(x=>x.uid===uid)+1;
+    return `<section class="bj-phone bj-center"><div class="bj-phone-top"><b>BLACKJACK</b><span>FINAL</span></div><div class="bj-big-result">${pos}位</div><div class="bj-chip-total">💰 ${fmtChips(me?.chips)} chips</div><p>PCの最終ランキングを確認してください。</p></section>`;
+  }
+  const ready=Boolean(readyMap(room,s)[uid]);
+  if(s.stage==='syncing')return `<section class="bj-phone bj-center"><div class="bj-phone-top"><b>BLACKJACK</b><span>SYNC</span></div><div class="bj-suit-mark">♠ ♥ ♦ ♣</div><h2>${ready?'準備OK ✓':'テーブルに接続しました'}</h2><p>${ready?'他の参加者の準備を待っています。':'下のボタンを押すと同期完了です。'}</p><button class="bj-phone-action primary" data-action="blackjack-ready" ${ready?'disabled':''}>${ready?'準備完了':'準備OK'}</button></section>`;
+  const key=roundKey(s.matchKey,s.roundNo),bets=betMap(room,s),selected=Number(bets[uid]||0);
+  if(s.stage==='betting'){
+    if(Number(me.chips)<BLACKJACK_MIN_BET)return `<section class="bj-phone bj-center"><div class="bj-phone-top"><b>ROUND ${s.roundNo}</b><span>💰 ${fmtChips(me.chips)}</span></div><h2>チップ不足</h2><p>最低ベット${BLACKJACK_MIN_BET}チップ未満のため、このラウンドは観戦です。</p></section>`;
+    if(room.players?.[uid]?.online!==true)return '';
+    return `<section class="bj-phone"><div class="bj-phone-top"><b>ROUND ${s.roundNo} / ${s.totalRounds}</b><span>💰 ${fmtChips(me.chips)}</span></div><div class="bj-phone-stage"><small>PLACE YOUR BET</small><h2>${selected?`BET ${fmtChips(selected)}`:'ベットを選択'}</h2><div class="bj-bet-grid">${BLACKJACK_BETS.map(n=>`<button data-action="blackjack-bet" data-value="${n}" class="${selected===n?'selected':''}" ${n>Number(me.chips)?'disabled':''}>${n}</button>`).join('')}</div><p>PCホストが全員のベットを確認するとカードが配られます。</p></div></section>`;
+  }
+  const current=currentUid(s),isTurn=s.stage==='player'&&current===uid,pending=Boolean(actionMap(room,s)[uid]);
+  const hands=me.hands||[],active=hands[s.currentHand];
+  const canDouble=isTurn&&active&&active.status==='playing'&&active.cards?.length===2&&Number(me.chips)>=Number(active.bet)&&!pending;
+  const canSplit=isTurn&&active&&active.status==='playing'&&active.cards?.length===2&&hands.length===1&&canSplitCards(active.cards)&&Number(me.chips)>=Number(active.bet)&&!pending;
+  return `<section class="bj-phone"><div class="bj-phone-top"><b>ROUND ${s.roundNo} / ${s.totalRounds}</b><span>💰 ${fmtChips(me.chips)}</span></div>
+    <div class="bj-phone-dealer"><span>DEALER</span>${cardsView(s.dealer?.cards||[],Number(s.dealer?.hiddenCount)||0)}</div>
+    <div class="bj-phone-hands">${hands.length?hands.map((hand,i)=>`<div class="bj-phone-hand ${isTurn&&i===s.currentHand?'active':''}"><div class="bj-phone-hand-title"><span>${hands.length>1?`HAND ${i+1}`:'YOUR HAND'}</span><b>${totalLabel(hand.cards||[])}</b></div>${cardsView(hand.cards||[])}<div class="bj-phone-hand-result">${h(resultLabel(hand))}${hand.bet?`　BET ${fmtChips(hand.bet)}`:''}</div></div>`).join(''):`<div class="bj-phone-wait">${me.roundStatus==='sittingOut'?'このラウンドは休みです':'カードを待っています…'}</div>`}</div>
+    <div class="bj-turn-info">${turnMessage(room,s,uid,pending)}</div>
+    ${isTurn&&active?.status==='playing'?`<div class="bj-controls"><button data-action="blackjack-hit" ${pending?'disabled':''}>HIT<small>もう1枚</small></button><button data-action="blackjack-stand" ${pending?'disabled':''}>STAND<small>止める</small></button><button data-action="blackjack-double" ${canDouble?'':'disabled'}>DOUBLE<small>倍賭け</small></button><button data-action="blackjack-split" ${canSplit?'':'disabled'}>SPLIT<small>分ける</small></button></div>`:''}
+    ${s.stage==='settlement'?`<div class="bj-round-result ${Number(me.roundDelta)>0?'plus':Number(me.roundDelta)<0?'minus':''}">${Number(me.roundDelta)>0?'+':''}${fmtChips(me.roundDelta)} chips</div>`:''}</section>`;
+}
+
+function turnMessage(room,s,uid,pending){
+  if(s.stage==='dealer')return 'ディーラーがカードを引いています…';
+  if(s.stage==='settlement')return 'ラウンド終了。PCで次のラウンドへ進みます。';
+  if(s.stage!=='player')return h(s.message||'');
+  const current=currentUid(s);
+  if(current===uid)return pending?'操作を送信しました…':'あなたの番です';
+  return `${h(nameOf(room,current))} さんの番です`;
+}
+
+function stageText(stage){return ({betting:'BETTING',player:'PLAYER TURN',dealer:'DEALER TURN',settlement:'RESULT',syncing:'SYNC',final:'FINAL'}[stage]||stage).toUpperCase();}
+
+async function ensurePrivate(ctx,s,force=false){
+  const p=await ctx.store.blackjackGetPrivate(ctx.code);
+  const remaining=Array.isArray(p.shoe)?p.shoe.length-(Number(p.position)||0):0;
+  if(force||p.matchKey!==String(s.matchKey)||!Array.isArray(p.shoe)||remaining<BLACKJACK_CUT_REMAINING){
+    const shoe=createShoe(BLACKJACK_DECKS);
+    await ctx.store.blackjackResetPrivate(ctx.code,{matchKey:String(s.matchKey),shoe,position:0,dealerHand:[],draws:{},shuffledAt:Date.now()});
+    return {remaining:shoe.length,reshuffled:true};
+  }
+  return {remaining,reshuffled:false};
+}
+
+async function openBetting(ctx){
+  const s=clone(bj(ctx.room));
+  if(!s||s.stage!=='syncing')return;
+  const ready=readyMap(ctx.room,s);
+  const missing=s.seats.filter(uid=>!ready[uid]||ctx.room.players?.[uid]?.online!==true);
+  if(missing.length)throw Error(`未準備：${missing.map(uid=>nameOf(ctx.room,uid)).join('・')}`);
+  if(!s.privateReady)throw Error('山札の準備がまだ完了していません。');
+  s.stage='betting';s.roundNo=1;s.message='各スマホでベットを選んでください。';s.updatedAt=Date.now();
+  resetRoundPlayers(s,ctx.room);
+  await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s});
+}
+
+function resetRoundPlayers(s,room){
+  for(const uid of s.seats){
+    const p=s.players[uid];p.bet=0;p.hands=[];p.roundDelta=0;
+    p.roundStatus=Number(p.chips)<BLACKJACK_MIN_BET?'eliminated':room.players?.[uid]?.online===true?'betting':'sittingOut';
+  }
+  s.dealer={cards:[],hiddenCount:0,status:'waiting'};s.currentSeat=0;s.currentHand=0;s.currentUid='';s.turnToken=(Number(s.turnToken)||0)+1;
+}
+
+async function dealRound(ctx){
+  const s=clone(bj(ctx.room));
+  if(!s||s.stage!=='betting')return;
+  const bets=betMap(ctx.room,s);
+  const active=s.seats.filter(uid=>activeForBet(ctx.room,s,uid));
+  if(!active.length)throw Error('ベットできる参加者がいません。');
+  for(const uid of active){
+    const amount=Number(bets[uid]);
+    if(!BLACKJACK_BETS.includes(amount)||amount>Number(s.players[uid].chips))throw Error(`${nameOf(ctx.room,uid)} さんのベットを確認してください。`);
+  }
+  const shoe=await ensurePrivate(ctx,s,false);
+  const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:deal:${s.roundNo}`,active.length*2+2);
+  let i=0;const first={},second={};
+  for(const uid of active)first[uid]=draw.cards[i++];
+  const dealerUp=draw.cards[i++];
+  for(const uid of active)second[uid]=draw.cards[i++];
+  const dealerHole=draw.cards[i++];
+  await ctx.store.blackjackSetDealerHand(ctx.code,[dealerUp,dealerHole]);
+  for(const uid of s.seats){
+    const p=s.players[uid];
+    if(!active.includes(uid)){p.bet=0;p.hands=[];p.roundStatus=Number(p.chips)<BLACKJACK_MIN_BET?'eliminated':'sittingOut';continue;}
+    const amount=Number(bets[uid]);p.chips-=amount;p.bet=amount;p.roundStatus='playing';
+    const cards=[first[uid],second[uid]],natural=isNaturalBlackjack(cards,false);
+    p.hands=[{cards,bet:amount,status:natural?'blackjack':'playing',result:'',label:'',payout:0,fromSplit:false}];
+  }
+  s.dealer={cards:[dealerUp],hiddenCount:1,status:'hidden'};s.shoeRemaining=draw.remaining;s.message=shoe.reshuffled?'新しいシューで配り直しました。':'カードを配りました。';s.updatedAt=Date.now();
+  const dealerNatural=isNaturalBlackjack([dealerUp,dealerHole],false);
+  if(dealerNatural){
+    await settle(ctx,s,[dealerUp,dealerHole],draw.remaining,'ディーラー BLACKJACK');
+    return;
+  }
+  const pos=findNextPlayable(s,0,0);
+  if(!pos){await settle(ctx,s,[dealerUp,dealerHole],draw.remaining,'ナチュラルブラックジャックを判定しました。');return;}
+  else{s.stage='player';s.currentSeat=pos.seat;s.currentHand=pos.hand;s.currentUid=s.seats[pos.seat];s.turnToken++;s.message=`${nameOf(ctx.room,s.seats[pos.seat])} さんの番です。`;}
+  await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[`blackjackActions/${roundKey(s.matchKey,s.roundNo)}`]:null});
+}
+
+function findNextPlayable(s,startSeat,startHand){
+  for(let seat=startSeat;seat<s.seats.length;seat++){
+    const hands=s.players?.[s.seats[seat]]?.hands||[];
+    const from=seat===startSeat?startHand:0;
+    for(let hand=from;hand<hands.length;hand++)if(hands[hand]?.status==='playing')return {seat,hand};
+  }
+  return null;
+}
+
+function advanceTurn(s,room){
+  const p=currentPlayer(s),hands=p?.hands||[];
+  let next=findNextPlayable(s,s.currentSeat,s.currentHand+1);
+  if(!next)next=findNextPlayable(s,s.currentSeat+1,0);
+  if(next){s.stage='player';s.currentSeat=next.seat;s.currentHand=next.hand;s.currentUid=s.seats[next.seat];s.turnToken++;s.message=`${nameOf(room,s.seats[next.seat])} さんの番です。`;}
+  else{s.stage='dealer';s.currentSeat=0;s.currentHand=0;s.currentUid='';s.turnToken++;s.message='ディーラーのターンです。';}
+}
+
+async function processPlayerAction(ctx,s,uid,request){
+  const key=roundKey(s.matchKey,s.roundNo),path=`blackjackActions/${key}/${uid}`;
+  if(s.stage!=='player'||uid!==currentUid(s)||!request){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
+  if(Number(request.turnToken)!==Number(s.turnToken)||Number(request.hand)!==Number(s.currentHand)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
+  const hand=currentHand(s),p=currentPlayer(s);
+  if(!hand||hand.status!=='playing'){advanceTurn(s,ctx.room);await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[path]:null});return;}
+  const type=request.type;
+  if(type==='stand')hand.status='stand';
+  else if(type==='hit'){
+    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
+    const v=handValue(hand.cards);if(v.bust){hand.status='bust';hand.result='bust';hand.label='BUST';}else if(v.total===21)hand.status='stand';
+  }else if(type==='double'){
+    if(hand.cards.length!==2||Number(p.chips)<Number(hand.bet)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
+    p.chips-=hand.bet;hand.bet*=2;
+    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
+    const v=handValue(hand.cards);hand.status=v.bust?'bust':'stand';if(v.bust){hand.result='bust';hand.label='BUST';}
+  }else if(type==='split'){
+    if((p.hands||[]).length!==1||!canSplitCards(hand.cards)||Number(p.chips)<Number(hand.bet)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
+    p.chips-=hand.bet;
+    const splitDraw=await ctx.store.blackjackDraw(ctx.code,request.id,2);s.shoeRemaining=splitDraw.remaining;
+    const ace=parseCard(hand.cards[0]).rank==='A';
+    const hands=[
+      {cards:[hand.cards[0],splitDraw.cards[0]],bet:hand.bet,status:ace?'stand':'playing',result:'',label:'',payout:0,fromSplit:true},
+      {cards:[hand.cards[1],splitDraw.cards[1]],bet:hand.bet,status:ace?'stand':'playing',result:'',label:'',payout:0,fromSplit:true}
+    ];
+    for(const x of hands)if(!ace&&handValue(x.cards).total===21)x.status='stand';
+    p.hands=hands;s.currentHand=0;
+  }else{await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
+  if(currentHand(s)?.status!=='playing')advanceTurn(s,ctx.room);
+  s.updatedAt=Date.now();
+  await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[path]:null});
+}
+
+async function playDealer(ctx,s){
+  const priv=await ctx.store.blackjackGetPrivate(ctx.code);
+  let dealer=Array.isArray(priv.dealerHand)?[...priv.dealerHand]:[];
+  if(dealer.length<2)throw Error('ディーラーの伏せ札を復元できません。');
+  let drawNo=0,remaining=Number(s.shoeRemaining)||0;
+  while(true){
+    const v=handValue(dealer);
+    if(v.total>=17)break; // S17: soft 17 also stands.
+    const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:dealer:${s.roundNo}:${dealer.length}:${drawNo++}`,1);
+    dealer.push(draw.cards[0]);remaining=draw.remaining;
+    await ctx.store.blackjackSetDealerHand(ctx.code,dealer);
+  }
+  await settle(ctx,s,dealer,remaining,'ディーラーの勝負が終了しました。');
+}
+
+async function settle(ctx,s,dealerCards,remaining,message){
+  s.dealer={cards:dealerCards,hiddenCount:0,status:handValue(dealerCards).bust?'bust':'stand'};s.shoeRemaining=remaining;
+  for(const uid of s.seats){
+    const p=s.players[uid],before=Number(p.chips)||0;let payout=0,totalBet=0;
+    for(const hand of p.hands||[]){
+      totalBet+=Number(hand.bet)||0;
+      const r=resolveHand(hand.cards||[],Number(hand.bet)||0,dealerCards,{fromSplit:Boolean(hand.fromSplit)});
+      hand.result=r.result;hand.label=r.label;hand.payout=r.payout;hand.status=hand.status==='bust'?'bust':'done';payout+=r.payout;
+    }
+    p.chips=before+payout;p.roundDelta=payout-totalBet;p.roundStatus=(p.hands||[]).length?'done':p.roundStatus;
+  }
+  s.stage='settlement';s.currentUid='';s.message=message;s.turnToken++;s.updatedAt=Date.now();
+  await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[`blackjackActions/${roundKey(s.matchKey,s.roundNo)}`]:null});
+}
+
+async function nextRound(ctx){
+  const s=clone(bj(ctx.room));if(!s||s.stage!=='settlement')return;
+  const canContinue=s.seats.some(uid=>Number(s.players?.[uid]?.chips||0)>=BLACKJACK_MIN_BET);
+  if(s.roundNo>=s.totalRounds||!canContinue){s.stage='final';s.message='ゲーム終了';s.updatedAt=Date.now();await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s});return;}
+  s.roundNo++;s.stage='betting';s.message='各スマホでベットを選んでください。';resetRoundPlayers(s,ctx.room);s.updatedAt=Date.now();
+  const shoe=await ensurePrivate(ctx,s,false);s.shoeRemaining=shoe.remaining;if(shoe.reshuffled)s.message='シューをシャッフルしました。ベットを選んでください。';
+  await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[`blackjackBets/${roundKey(s.matchKey,s.roundNo)}`]:null,[`blackjackActions/${roundKey(s.matchKey,s.roundNo)}`]:null});
+}
+
+async function syncHost(ctx){
+  const s=bj(ctx.room);if(!s||ctx.room.meta?.hostUid!==ctx.uid||ctx.room.meta?.gameId!=='blackjack'||ctx.room.meta?.phase!=='playing'||hostBusy)return;
+  hostBusy=true;
+  try{
+    if(s.stage==='syncing'&&!s.privateReady){const shoe=await ensurePrivate(ctx,s,true);await ctx.store.blackjackHostPatch(ctx.code,{'blackjack/privateReady':true,'blackjack/shoeRemaining':shoe.remaining,'blackjack/updatedAt':Date.now()});return;}
+    if(s.stage==='dealer'){await playDealer(ctx,clone(s));return;}
+    if(s.stage==='player'){
+      const uid=currentUid(s),request=actionMap(ctx.room,s)[uid];
+      if(request)await processPlayerAction(ctx,clone(s),uid,request);
+    }
+  }catch(err){console.error('blackjack host sync:',err);}
+  finally{hostBusy=false;}
+}
+
+async function onAction(action,ctx,data){
+  if(!action.startsWith('blackjack-'))return false;
+  const s=bj(ctx.room),isHost=ctx.room?.meta?.hostUid===ctx.uid;
+  if(!s)throw Error('ブラックジャックの状態がありません。');
+  if(action==='blackjack-ready'&&!isHost&&s.stage==='syncing'){await ctx.store.blackjackSetReady(ctx.code,s.matchKey);return true;}
+  if(action==='blackjack-bet'&&!isHost&&s.stage==='betting'){
+    const amount=Number(data.value),chips=Number(s.players?.[ctx.uid]?.chips||0);
+    if(!BLACKJACK_BETS.includes(amount)||amount>chips)throw Error('選択できないベットです。');
+    await ctx.store.blackjackPlaceBet(ctx.code,roundKey(s.matchKey,s.roundNo),amount);return true;
+  }
+  if(['blackjack-hit','blackjack-stand','blackjack-double','blackjack-split'].includes(action)&&!isHost&&s.stage==='player'&&currentUid(s)===ctx.uid){
+    const map={'blackjack-hit':'hit','blackjack-stand':'stand','blackjack-double':'double','blackjack-split':'split'};
+    await ctx.store.blackjackSendAction(ctx.code,roundKey(s.matchKey,s.roundNo),{id:globalThis.crypto?.randomUUID?.()||`bj-${Date.now()}-${Math.random().toString(36).slice(2,12)}`,type:map[action],hand:s.currentHand,turnToken:s.turnToken,at:Date.now()});return true;
+  }
+  if(!isHost)return false;
+  if(action==='blackjack-open-betting'){await openBetting(ctx);return true;}
+  if(action==='blackjack-deal'){await dealRound(ctx);return true;}
+  if(action==='blackjack-next-round'){await nextRound(ctx);return true;}
+  if(action==='blackjack-skip'&&s.stage==='player'){
+    const next=clone(s),hand=currentHand(next);if(hand?.status==='playing')hand.status='stand';advanceTurn(next,ctx.room);next.updatedAt=Date.now();
+    await ctx.store.blackjackHostPatch(ctx.code,{blackjack:next,[`blackjackActions/${roundKey(next.matchKey,next.roundNo)}/${currentUid(s)}`]:null});return true;
+  }
+  return false;
+}
+
+export const blackjackGame={
+  id:'blackjack',icon:'🃏',title:'CASINO ブラックジャック',subtitle:'6デッキ・チップ制／HIT・STAND・DOUBLE・SPLIT',
+  info:'全員が同じディーラーと勝負。1,000チップ開始、10ラウンド終了時の所持チップで順位を競います。',
+  lobby:lobbyView,host:hostView,player:playerView,onAction,createMatch:createBlackjackMatch,syncHost
+};

@@ -10,3 +10,14 @@
 @media(max-height:610px){.solo-header{height:40px}.solo-immersive .solo-content{height:calc(100dvh - 40px)!important;max-height:calc(100dvh - 40px)!important}.solo-eraser-tools{min-height:27px}.solo-eraser-tools select,.solo-eraser-rematch{padding:3px 5px}}
 
 .solo-tetris-bar{min-height:29px;display:flex;align-items:center;gap:6px;justify-content:space-between}.solo-tetris-badge{flex:1;text-align:left!important}.solo-tetris-bar select{border:1px solid #c3d5e8;border-radius:7px;background:#fff;font-size:11px;padding:4px;max-width:118px}
+
+/* Blackjack solo reuses exactly the multiplayer mobile felt/cards/controls. */
+.solo-content:has(.blackjack-phone-layout){max-width:670px;width:100%;}
+.solo-content .blackjack-phone-layout{flex:1;min-height:0;height:0;max-height:none;padding:2px 4px;}
+.solo-content .bj-phone{flex:1;height:100%;min-height:0}
+.solo-bj-tools{min-height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#254f4a;font-weight:850;font-size:12px;padding:2px 7px}
+.solo-bj-tools small{font-size:9px;font-weight:750;color:#668c82;padding-left:6px}
+.solo-bj-next{border:0;background:#0a6b50;color:white;border-radius:8px;padding:7px 9px;font-weight:850;font-size:11px}
+.solo-bj-error{background:#fff1e8;color:#a33618;font-size:11px;padding:4px 7px;border-radius:8px;flex-shrink:0}
+
+.solo-content:has(.blackjack-phone-layout) #root{flex:1;min-height:0;display:flex;flex-direction:column;max-height:100%;width:100%}

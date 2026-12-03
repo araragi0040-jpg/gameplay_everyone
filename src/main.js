@@ -4,6 +4,8 @@ import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
+import {installBlackjackStore} from './games/blackjack-store.js';
+import {blackjackGame} from './games/blackjack.js';
 import {createEraserController} from './eraser-controller.js?v=00112';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
@@ -11,6 +13,7 @@ import { createBattleController } from './battle-controller.js';
 const app=document.getElementById('app');
 installOgiriStore(store,storeMode);
 installEraserStore(store,storeMode);
+installBlackjackStore(store,storeMode);
 let ogiriRenderSignature='';
 const params=new URLSearchParams(location.search);
 const state={code:params.get('room')?.toUpperCase().replace(/[^A-Z2-9]/g,'')||'',hostWanted:params.get('host')==='1', room:null,uid:'',loading:true,error:'',unsubscribe:null,joining:false};
@@ -241,11 +244,12 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.11 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.13 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;
  if(meta.gameId==='tetris_battle'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="battle-phone-layout">${alert()}${game.player(room,state.uid)}</div>`;
+ if(meta.gameId==='blackjack'&&meta.phase!=='lobby')return `${topbar()}<div class="blackjack-phone-layout">${alert()}${game.player(room,state.uid)}</div>`;
  if(meta.gameId==='eraser_flick'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="eraser-phone-layout">${alert()}${game.player(room,state.uid)}</div>`;
  return `${topbar()}<div class="player-layout">${roomHeader(false)}${alert()}<section class="panel player-panel"><div class="player-welcome">こんにちは、<strong>${escapeHtml(myName)}</strong> さん！</div>
  ${meta.phase==='lobby'?`<div class="wait-box"><div class="wait-emoji">🎲</div><h2>ゲームの開始を待っています</h2><p class="muted">次のゲーム：<strong>${escapeHtml(game.title)}</strong></p><p class="small">PCのホストが開始すると自動で切り替わります。</p></div>`:
@@ -259,6 +263,7 @@ function render(){
  const activeTetris=meta?.gameId==='tetris'&&['preparing','playing'].includes(meta?.phase);
  const activeBattle=meta?.gameId==='tetris_battle'&&['preparing','playing'].includes(meta?.phase);
  const activeEraser=meta?.gameId==='eraser_flick'&&['preparing','playing'].includes(meta?.phase);
+ const activeBlackjack=meta?.gameId==='blackjack'&&meta?.phase!=='lobby';
  const key=state.code+':'+role+':'+meta?.gameId+':'+((activeTetris||activeBattle||activeEraser)?'active':meta?.phase)+':'+meta?.round;
  const stableTetris=activeTetris;
  const activeOgiri=meta?.gameId==='ogiri'&&meta?.phase==='playing';
@@ -274,6 +279,7 @@ function render(){
  document.body.classList.toggle('battle-host-active',activeBattle&&role==='host');
  document.body.classList.toggle('eraser-player-active',activeEraser&&role==='player'&&Boolean(meta?.eraserSeats?.includes(state.uid)));
  document.body.classList.toggle('eraser-host-active',activeEraser&&role==='host');
+ document.body.classList.toggle('blackjack-player-active',activeBlackjack&&role==='player'&&Boolean(state.room?.players?.[state.uid]));
  if(stableTetris&&key===renderedKey&&(app.querySelector('.tetris-sync-status')||app.querySelector('.tetris-live-status'))){
    updateTetrisLive(state.room);syncTetrisCommands(state.room);sendMirrorFrame();return;
  }
@@ -295,6 +301,7 @@ function render(){
   if(activeBattle)battleController.update(state.room);
   if(activeEraser)eraserController.update(state.room);
   if(activeOgiri)ogiriUI.afterRender(app);
+  if(activeBlackjack&&role==='host')blackjackGame.syncHost({room:state.room,store,uid:state.uid,code:state.code});
 }
 function setError(err){state.error=(err?.message||String(err));console.error(err);render();}
 function setUrl(code,host){const u=new URL(location.href);u.search='';u.searchParams.set('room',code);if(host)u.searchParams.set('host','1');history.replaceState({},'',u);}
@@ -321,8 +328,29 @@ function eraserNext(meta){
  if(online.length<count)throw Error(`消しゴム飛ばしは${count}人必要です。現在は${online.length}人です。`);
  return {phase:'preparing',round:(meta.round||0)+1,startedAt:Date.now(),eraserSeats:online.slice(0,count).map(([uid])=>uid),eraserCount:count};
 }
+async function blackjackNewMatch(meta){
+ const people=getParticipants(state.room);
+ if(!people.length)throw Error('ブラックジャックはスマホから1人以上の参加が必要です。');
+ const round=(Number(meta.round)||0)+1;
+ const match=blackjackGame.createMatch(state.room,round);
+ // Atomic multi-location update: match belongs to rooms/<code>/blackjack, NOT meta.blackjack.
+ const patch={'meta/phase':'playing','meta/round':round,'meta/startedAt':Date.now(),blackjack:match};
+ await store.blackjackHostPatch(state.code,patch);
+}
 async function runAction(el){
  const action=el.dataset.action,meta=state.room?.meta;
+ if(action?.startsWith('blackjack-')&&meta?.gameId==='blackjack'){
+   if(el.dataset.pending==='1')return;
+   el.dataset.pending='1';el.disabled=true;
+   try{
+     const ok=await blackjackGame.onAction(action,{room:state.room,store,uid:state.uid,code:state.code},el.dataset);
+     if(ok!==true)throw Error('現在その操作は受け付けられません。');
+     state.error='';
+   }catch(err){state.error=String(err?.message||err);console.error('blackjack:',err);render();}
+   finally{el.dataset.pending='';el.disabled=false;}
+   return;
+ }
+
  if(action?.startsWith('ogiri-') && meta?.gameId==='ogiri'){
    // Debounce repeated clicks on the same host control until the Firebase write resolves.
    if(el.dataset.pending==='1')return;
@@ -362,6 +390,7 @@ async function runAction(el){
   case 'copy-link':{const link=joinLink(state.code);try{await navigator.clipboard.writeText(link);el.textContent='✓ コピーしました';setTimeout(()=>{if(el.isConnected)el.textContent='🔗 参加URLをコピー';},1700);}catch{window.prompt('参加URLをコピーしてください',link);}break;}
   case 'choose':if(meta?.phase==='lobby'&&games.some(g=>g.id===el.dataset.game))await hostMeta({gameId:el.dataset.game});break;
   case 'start':{
+    if(meta.gameId==='blackjack'){await blackjackNewMatch(meta);break;}
     const next=meta.gameId==='tetris_battle'?battleNext(meta):meta.gameId==='eraser_flick'?eraserNext(meta):{phase:meta.gameId==='tetris'?'preparing':'playing',round:(meta.round||0)+1,startedAt:Date.now()};
     if(meta.gameId==='ogiri')next.ogiri={stage:'config',revealMode:'sequential',question:0,total:5,voting:true,used:[],revealIds:[]};
     if(meta.gameId==='tetris'){
@@ -373,8 +402,12 @@ async function runAction(el){
     }
     await hostMeta(next);break;
   }
-  case 'finish':await hostMeta({phase:'results',...(meta.gameId==='ogiri'?{ogiri:{...(meta.ogiri||{}),stage:'final'}}:{})});break;
+  case 'finish':
+    if(meta.gameId==='blackjack')await store.blackjackHostPatch(state.code,{'meta/phase':'results','blackjack/stage':'final','blackjack/message':'ホストがゲームを終了しました。'});
+    else await hostMeta({phase:'results',...(meta.gameId==='ogiri'?{ogiri:{...(meta.ogiri||{}),stage:'final'}}:{})});
+    break;
   case 'restart':{
+    if(meta.gameId==='blackjack'){await blackjackNewMatch(meta);break;}
     const next=meta.gameId==='tetris_battle'?battleNext(meta):meta.gameId==='eraser_flick'?eraserNext(meta):{phase:meta.gameId==='tetris'?'preparing':'playing',round:(meta.round||0)+1,startedAt:Date.now()};
     if(meta.gameId==='ogiri')next.ogiri={stage:'config',revealMode:'sequential',question:0,total:5,voting:true,used:[],revealIds:[]};
     if(meta.gameId==='tetris'){

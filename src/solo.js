@@ -6,6 +6,7 @@ import {generatePrompt} from './games/ogiri-prompts.js';
 import {BOARD, initialEraserMatch, fireEraser, advanceEraserMatch, aimFromDrag, describeMatch} from './games/eraser-engine.js?v=00110';
 import {eraserGame} from './games/eraser.js?v=00110';
 import {renderEraserBoard} from './games/eraser-renderer.js?v=00112';
+import {mountBlackjackSolo} from './games/blackjack-solo.js';
 
 const app=document.getElementById('solo-app');
 const encode=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -15,6 +16,7 @@ const SOLO_GAMES=[
  {id:'vote',icon:'🗳️',title:'みんなの投票',subtitle:'1人で投票・結果表示のテスト',mount:mountVote},
  {id:'ogiri',icon:'🎤',title:'語り場 大喜利',subtitle:'お題→文字・手書き→発表',mount:mountOgiri},
  {id:'eraser_flick',icon:'🧽',title:'消しゴム飛ばし',subtitle:'仮想相手と対戦（最大4人配置）',mount:mountEraser},
+ {id:'blackjack',icon:'🃏',title:'CASINO ブラックジャック',subtitle:'1人でディーラーと対戦（仮想チップ制）',mount:mountBlackjackSolo},
  {id:'tetris_battle',icon:'🏆',title:'テトリス対戦',subtitle:'自分の盤面を1人で練習',mount:mountTetris},
  {id:'tetris',icon:'🧱',title:'RETRO BLOCK テトリス',subtitle:'1人用の盤面・操作を確認',mount:mountTetris}
 ];
@@ -26,7 +28,7 @@ function showHome(){cleanup();cleanup=()=>{};activeGame='';document.body.classLi
   <div class="solo-grid">${SOLO_GAMES.map(g=>`<button class="solo-game-card" data-start="${g.id}"><span class="solo-game-icon">${g.icon}</span><span><strong>${encode(g.title)}</strong><small>${encode(g.subtitle)}</small></span><b>›</b></button>`).join('')}</div>
   <p class="solo-small">複数人対戦の通信試験は、従来どおりPCと複数のスマホが必要です。ここでは1人操作とゲーム進行の確認ができます。</p><a href="./" class="solo-link">通常の4U GAMESに戻る</a>
  </div>`;}
-function startGame(id){const game=SOLO_GAMES.find(g=>g.id===id);if(!game)return;cleanup();cleanup=()=>{};activeGame=id;document.body.classList.add('solo-in-game');document.body.classList.toggle('solo-immersive',['tetris','tetris_battle','eraser_flick'].includes(id));app.innerHTML=header(game)+'<main class="solo-content" id="solo-play"></main>';try{cleanup=game.mount(document.getElementById('solo-play'))||(()=>{});}catch(err){document.getElementById('solo-play').innerHTML=`<div class="solo-message solo-error">開始できませんでした：${encode(err.message)}</div>`;console.error(err);}}
+function startGame(id){const game=SOLO_GAMES.find(g=>g.id===id);if(!game)return;cleanup();cleanup=()=>{};activeGame=id;document.body.classList.add('solo-in-game');document.body.classList.toggle('solo-immersive',['tetris','tetris_battle','eraser_flick','blackjack'].includes(id));app.innerHTML=header(game)+'<main class="solo-content" id="solo-play"></main>';try{cleanup=game.mount(document.getElementById('solo-play'))||(()=>{});}catch(err){document.getElementById('solo-play').innerHTML=`<div class="solo-message solo-error">開始できませんでした：${encode(err.message)}</div>`;console.error(err);}}
 app.addEventListener('click',e=>{const start=e.target.closest('[data-start]');if(start){startGame(start.dataset.start);return;}const nav=e.target.closest('[data-nav]');if(nav){if(nav.dataset.nav==='home')showHome();else if(nav.dataset.nav==='restart')startGame(activeGame);}});
 window.addEventListener('pagehide',()=>cleanup());
 
