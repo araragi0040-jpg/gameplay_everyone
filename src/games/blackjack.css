@@ -12,3 +12,8 @@ body.blackjack-player-active,body.blackjack-player-active #app{height:100dvh;max
 /* v001.14: visible feedback for failed Firebase / dealer operations. */
 .bj-host-runtime-status:not([hidden]){display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;background:#fff0ed;border:1px solid #f6b5a9;border-radius:10px;color:#ad2b25;font-size:13px;font-weight:750;padding:10px 12px;margin:12px 0;overflow-wrap:anywhere}
 .bj-host-runtime-status[hidden]{display:none}
+
+/* v001.17 — spectator-only host monitor; no playable host controls. */
+.bj-auto-status{margin:12px 0 0;padding:12px 15px;background:#ecf7f2;border:1px solid #b6dfce;border-radius:13px;color:#154c3a;font-size:13px;text-align:center}
+.bj-auto-status b{display:block;font-size:15px}.bj-auto-status small{display:block;color:#487b6a;margin-top:5px}
+.bj-host .bj-seat .bj-cards[data-spectator-cards="hidden"] .bj-card-back{background:repeating-linear-gradient(45deg,#174c88,#174c88 5px,#2f6eaa 5px,#2f6eaa 10px)}

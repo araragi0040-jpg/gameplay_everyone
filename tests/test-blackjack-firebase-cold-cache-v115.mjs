@@ -143,7 +143,7 @@ async function prepareSingleForAction(shoeCards){
   await act('p1','double');store.uid='host';await blackjackGame.syncHost(ctx('host'));
   assert.equal(room.blackjack.players.p1.hands[0].cards.length,3);
   assert.equal(room.blackjack.players.p1.hands[0].bet,100);
-  assert.equal(room.blackjack.players.p1.chips,900);
+  assert.equal(room.blackjack.players.p1.chips,900+(room.blackjack.stage==='settlement'?(room.blackjack.players.p1.hands[0].payout||0):0));
   if(room.blackjack.stage==='dealer')await blackjackGame.syncHost(ctx('host'));
   assert.equal(room.blackjack.stage,'settlement');
   console.log('PASS Firebase cold-cache DOUBLE, chip accounting, settlement');

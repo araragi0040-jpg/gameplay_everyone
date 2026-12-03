@@ -4,8 +4,7 @@
  * Room/host/player/store are simulated strictly in memory; no Firebase, localStorage,
  * or second copy of blackjack gameplay logic is used.
  */
-import {blackjackGame} from './blackjack.js?v=00116';
-import {roundKey} from './blackjack-data.js';
+import {blackjackGame} from './blackjack.js?v=00117';
 
 const HOST='bj-local-host';
 const YOU='bj-local-player';
@@ -56,9 +55,8 @@ export function mountBlackjackSolo(root){
   function draw(){
     if(disposed)return;
     const s=room.blackjack;
-    const display=s?.stage==='settlement'||s?.stage==='final';
     const other=s?.stage==='syncing'?'準備中':s?.stage==='betting'?'ベット選択':s?.stage==='player'?'プレイ中':s?.stage==='dealer'?'ディーラー':'結果表示';
-    const next=s?.stage==='settlement'?'<button class="solo-bj-next" type="button" data-solo-bj="next">次のラウンドへ ›</button>':s?.stage==='final'?'<button class="solo-bj-next" type="button" data-solo-bj="reset">最初からプレイ ›</button>':'';
+    const next=s?.stage==='settlement'?'<span class="solo-bj-next">次のラウンドへ自動で進みます…</span>':s?.stage==='final'?'<button class="solo-bj-next" type="button" data-solo-bj="reset">最初からプレイ ›</button>':'';
     const html=`<div class="solo-bj-tools"><span>🃏 ${esc(other)} <small>${s?.stage==='syncing'?'':'ROUNDS '+(s?.roundNo||1)+'/10'}</small></span>${next}</div>
       ${error?`<div class="solo-bj-error" role="alert">${esc(error)}</div>`:''}
       <div class="blackjack-phone-layout">${blackjackGame.player(room,YOU)}</div>`;
@@ -70,13 +68,11 @@ export function mountBlackjackSolo(root){
     try{
       await blackjackGame.syncHost(ctxHost());
       const s=room.blackjack;
-      if(s.stage==='syncing'&&s.privateReady){
-        if(!room.blackjackReady?.[s.matchKey]?.[YOU])await blackjackGame.onAction('blackjack-ready',ctxPlayer(),{});
-        if(room.blackjackReady?.[s.matchKey]?.[YOU])await blackjackGame.onAction('blackjack-open-betting',ctxHost(),{});
-      } else if(s.stage==='betting'){
-        const bet=room.blackjackBets?.[roundKey(s.matchKey,s.roundNo)]?.[YOU];
-        if(bet)await blackjackGame.onAction('blackjack-deal',ctxHost(),{});
+      if(s.stage==='syncing'&&s.privateReady&&!room.blackjackReady?.[s.matchKey]?.[YOU]){
+        await blackjackGame.onAction('blackjack-ready',ctxPlayer(),{});
       }
+      // One-device and multiplayer use the exact same automatic progression.
+      await blackjackGame.syncHost(ctxHost());
       if(room.blackjack?.stage==='dealer')await blackjackGame.syncHost(ctxHost());
     }catch(e){error=e.message||String(e);console.error('Blackjack solo:',e);}
     finally{working=false;draw();}
@@ -86,11 +82,11 @@ export function mountBlackjackSolo(root){
     if(!el||disposed||clicking||el.disabled)return;
     const solo=el.dataset.soloBj;
     if(solo==='reset'){initialize();void pulse();return;}
-    const action=solo==='next'?'blackjack-next-round':el.dataset.action;
+    const action=el.dataset.action;
     if(!action?.startsWith('blackjack-'))return;
     clicking=true;el.disabled=true;error='';
     try{
-      const c=solo==='next'?ctxHost():ctxPlayer();
+      const c=ctxPlayer();
       const accepted=await blackjackGame.onAction(action,c,el.dataset);
       if(accepted!==true)throw Error('現在はその操作を受け付けられません。');
     }catch(e){error=e.message||String(e);console.error(e);}
