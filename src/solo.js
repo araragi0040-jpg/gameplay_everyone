@@ -3,7 +3,9 @@
  * New games add an adapter in SOLO_GAMES with mount(container) => cleanup() .
  */
 import {generatePrompt} from './games/ogiri-prompts.js';
-import {BOARD, ERASER_COLORS, initialEraserMatch, fireEraser, advanceEraserMatch, aimFromDrag, describeMatch} from './games/eraser-engine.js?v=00110';
+import {BOARD, initialEraserMatch, fireEraser, advanceEraserMatch, aimFromDrag, describeMatch} from './games/eraser-engine.js?v=00110';
+import {eraserGame} from './games/eraser.js?v=00110';
+import {renderEraserBoard} from './games/eraser-renderer.js?v=00112';
 
 const app=document.getElementById('solo-app');
 const encode=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -65,26 +67,104 @@ function mountOgiri(root){let history=[],question=0,mode='text',draft='',drawing
  });showQuestion();
 }
 
-function mountEraser(root){const seats=['you','bot1','bot2','bot3'];let number=2,match,raf=0,last=0,pointer=null,bottimer=null,endAt=0;
- root.innerHTML=`<div class="solo-eraser"><div class="solo-eraser-status" id="solo-eraser-status">引っ張って消しゴムを飛ばそう</div><div class="solo-eraser-row"><span>相手：</span><select id="solo-eraser-count"><option value="2">1人（2人戦）</option><option value="3">2人（3人戦）</option><option value="4">3人（4人戦）</option></select><strong id="solo-eraser-power">0%</strong></div><canvas id="solo-eraser-board" width="720" height="920" aria-label="消しゴム飛ばし練習盤面"></canvas><p class="solo-eraser-hint">自分の番に画面を逆方向へ引っ張って離します。100%は自分も落ちる強さ！</p><button class="solo-small-button" id="solo-eraser-reset">↻ この対戦をやり直す</button></div>`;
- const canvas=root.querySelector('#solo-eraser-board'),status=root.querySelector('#solo-eraser-status'),powerLabel=root.querySelector('#solo-eraser-power');
- function reset(){number=Number(root.querySelector('#solo-eraser-count').value);match=initialEraserMatch(seats.slice(0,number),1);pointer=null;endAt=0;last=0;clearTimeout(bottimer);setMessage();}
- function setMessage(){status.textContent=match.phase==='over'?(match.tie?'引き分け':match.winnerUid==='you'?'🏆 あなたの勝ち！':'💥 ゲームオーバー'):(match.phase==='moving'?'飛んでいます…':match.turnUid==='you'?'あなたの番：引っ張って狙おう':'🤖 相手の番');}
- function botShot(){if(!match||match.phase!=='ready'||match.turnUid==='you')return;const shooter=match.erasers.find(x=>x.uid===match.turnUid);const opponent=match.erasers.find(x=>x.uid==='you'&&x.alive)||match.erasers.find(x=>x.alive&&x.uid!==match.turnUid);if(!opponent)return;const diffX=opponent.x-shooter.x+(Math.random()-.5)*180,diffY=opponent.y-shooter.y+(Math.random()-.5)*180,len=Math.hypot(diffX,diffY)||1;fireEraser(match,shooter.uid,{dx:diffX/len,dy:diffY/len,power:.3+Math.random()*.45,turnToken:match.turnToken});setMessage();}
- function point(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*BOARD.width,y:(e.clientY-r.top)/r.height*BOARD.height};}
- function down(e){if(match.phase!=='ready'||match.turnUid!=='you')return;e.preventDefault();const p=point(e);pointer={id:e.pointerId,x:p.x,y:p.y,dx:0,dy:0};canvas.setPointerCapture(e.pointerId);}
- function move(e){if(!pointer||pointer.id!==e.pointerId)return;e.preventDefault();const p=point(e);let dx=p.x-pointer.x,dy=p.y-pointer.y;const mag=Math.hypot(dx,dy);if(mag>BOARD.dragMax){dx*=BOARD.dragMax/mag;dy*=BOARD.dragMax/mag;}pointer.dx=dx;pointer.dy=dy;powerLabel.textContent=Math.round(Math.min(1,Math.hypot(dx,dy)/BOARD.dragMax)*100)+'%';}
- function up(e){if(!pointer||pointer.id!==e.pointerId)return;move(e);const p=pointer;pointer=null;powerLabel.textContent='0%';if(e.type==='pointercancel')return;const aim=aimFromDrag(0,0,0,0,p.dx,p.dy);if(aim)fireEraser(match,'you',{dx:aim.dx,dy:aim.dy,power:aim.power,turnToken:match.turnToken});setMessage();}
- function draw(){const ctx=canvas.getContext('2d'),W=BOARD.width,H=BOARD.height;ctx.fillStyle='#eee9da';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c49e68';ctx.fillRect(0,0,W,14);ctx.fillRect(0,H-14,W,14);ctx.fillRect(0,0,14,H);ctx.fillRect(W-14,0,14,H);
- ctx.strokeStyle='#ded5bd';ctx.lineWidth=1;for(let x=55;x<W;x+=55){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}for(let y=55;y<H;y+=55){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
- if(!match)return;
- for(let i=0;i<match.erasers.length;i++){const p=match.erasers[i];if(!p.alive)continue;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle||0);ctx.fillStyle=ERASER_COLORS[i];ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.roundRect(-44,-25,88,50,10);ctx.fill();ctx.stroke();ctx.fillStyle='#17243b';ctx.font='bold 22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i===0?'YOU':'BOT',0,2);ctx.restore();if(match.phase==='ready'&&p.uid===match.turnUid){ctx.strokeStyle='#e49c14';ctx.lineWidth=6;ctx.setLineDash([10,10]);ctx.beginPath();ctx.arc(p.x,p.y,62,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}}
- if(pointer&&match.phase==='ready'){const me=match.erasers[0],mag=Math.hypot(pointer.dx,pointer.dy);if(mag>3){const nx=-pointer.dx/mag,ny=-pointer.dy/mag,dist=80+260*Math.min(1,mag/BOARD.dragMax);ctx.strokeStyle='#0c928c';ctx.lineWidth=11;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(me.x,me.y);ctx.lineTo(me.x+nx*dist,me.y+ny*dist);ctx.stroke();ctx.fillStyle='#0c928c';ctx.beginPath();ctx.arc(me.x+nx*dist,me.y+ny*dist,14,0,Math.PI*2);ctx.fill();}}}
- function tick(ts){if(!match)return;if(match.phase==='moving'){for(let n=0;n<3;n++)advanceEraserMatch(match,1/180);if(match.phase!=='moving'){setMessage();}}
- if(match.phase==='ready'&&match.turnUid!=='you'&&!bottimer){bottimer=setTimeout(()=>{bottimer=null;botShot();},850);}if(match.phase==='over'&&!endAt){endAt=Date.now();setMessage();}draw();raf=requestAnimationFrame(tick);}
- canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
- root.querySelector('#solo-eraser-count').addEventListener('change',reset);root.querySelector('#solo-eraser-reset').addEventListener('click',reset);
- reset();raf=requestAnimationFrame(tick);return ()=>{cancelAnimationFrame(raf);clearTimeout(bottimer);};
+function mountEraser(root){
+ // The solo practice game intentionally uses the exact multiplayer player view.
+ // Only the opponent-count selector, reset button and local BOT turns are solo-specific.
+ const seats=['you','bot1','bot2','bot3'];
+ const players={you:{name:'あなた',online:true},bot1:{name:'BOT 1',online:true},bot2:{name:'BOT 2',online:true},bot3:{name:'BOT 3',online:true}};
+ let number=2,match,raf=0,pointer=null,bottimer=null;
+ let active=true;
+ function mockRoom(){
+   return {meta:{phase:'playing',gameId:'eraser_flick',round:1,eraserSeats:seats.slice(0,number)},
+     players,eraserSnapshots:{1:match}};
+ }
+ root.innerHTML=`<div class="solo-eraser">
+   <div class="solo-eraser-tools"><label for="solo-eraser-count">対戦人数</label><select id="solo-eraser-count" aria-label="練習の対戦人数"><option value="2">2人（BOT 1人）</option><option value="3">3人（BOT 2人）</option><option value="4">4人（BOT 3人）</option></select><button type="button" class="solo-eraser-rematch" id="solo-eraser-reset">↻ 再戦</button></div>
+   <div class="solo-eraser-game" id="solo-eraser-game"></div>
+ </div>`;
+ const screen=root.querySelector('#solo-eraser-game');
+ function setMessage(){
+   const status=screen.querySelector('.eraser-phone-status');
+   if(!status||!match)return;
+   status.textContent=match.phase==='over'
+     ?(match.tie?'引き分け':match.winnerUid==='you'?'🏆 あなたの勝ち！':'💥 BOTの勝ち')
+     :match.phase==='moving'?'消しゴムが動いています':match.turnUid==='you'?'あなたの番':`${players[match.turnUid]?.name||'BOT'}の番`;
+ }
+ function setPower(value){
+   const num=Math.round(value*100),label=screen.querySelector('[data-eraser-power]'),fill=screen.querySelector('[data-eraser-power-fill]');
+   if(label)label.textContent=num+'%';
+   if(fill)fill.style.width=num+'%';
+ }
+ function reset(){
+   clearTimeout(bottimer);bottimer=null;
+   number=Number(root.querySelector('#solo-eraser-count').value);
+   match=initialEraserMatch(seats.slice(0,number),1);
+   pointer=null;
+   // Reuse the real multiplayer HTML rather than maintaining a second UI.
+   screen.innerHTML=eraserGame.player(mockRoom(),'you');
+   setPower(0);setMessage();
+ }
+ function botShot(){
+   if(!active||!match||match.phase!=='ready'||match.turnUid==='you')return;
+   const shooter=match.erasers.find(x=>x.uid===match.turnUid);
+   const opponent=match.erasers.find(x=>x.uid==='you'&&x.alive)||match.erasers.find(x=>x.alive&&x.uid!==match.turnUid);
+   if(!opponent||!shooter)return;
+   const diffX=opponent.x-shooter.x+(Math.random()-.5)*180;
+   const diffY=opponent.y-shooter.y+(Math.random()-.5)*180;
+   const len=Math.hypot(diffX,diffY)||1;
+   fireEraser(match,shooter.uid,{dx:diffX/len,dy:diffY/len,power:.3+Math.random()*.45,turnToken:match.turnToken});
+   setMessage();
+ }
+ function canvas(){return screen.querySelector('[data-eraser-canvas="player"]');}
+ function point(e){const rect=canvas().getBoundingClientRect();return {x:(e.clientX-rect.left)/rect.width*BOARD.width,y:(e.clientY-rect.top)/rect.height*BOARD.height};}
+ function down(e){
+   if(e.target!==canvas()||!match||match.phase!=='ready'||match.turnUid!=='you'||pointer)return;
+   e.preventDefault();
+   const p=point(e);
+   pointer={uid:'you',id:e.pointerId,startX:p.x,startY:p.y,dx:0,dy:0};
+   canvas().setPointerCapture(e.pointerId);
+ }
+ function move(e){
+   if(!pointer||pointer.id!==e.pointerId)return;
+   e.preventDefault();
+   const at=point(e);let dx=at.x-pointer.startX,dy=at.y-pointer.startY;
+   const mag=Math.hypot(dx,dy);
+   if(mag>BOARD.dragMax){dx*=BOARD.dragMax/mag;dy*=BOARD.dragMax/mag;}
+   pointer.dx=dx;pointer.dy=dy;
+   setPower(Math.min(1,Math.hypot(dx,dy)/BOARD.dragMax));
+ }
+ function up(e){
+   if(!pointer||pointer.id!==e.pointerId)return;
+   if(e.type==='pointercancel'){pointer=null;setPower(0);return;}
+   move(e);const p=pointer;pointer=null;setPower(0);
+   const aim=aimFromDrag(0,0,0,0,p.dx,p.dy);
+   if(aim&&match?.phase==='ready'&&match.turnUid==='you'){
+     fireEraser(match,'you',{dx:aim.dx,dy:aim.dy,power:aim.power,turnToken:match.turnToken});
+     setMessage();
+   }
+ }
+ // Event delegation: resetting the match recreates the shared player markup.
+ screen.addEventListener('pointerdown',down);
+ screen.addEventListener('pointermove',move);
+ screen.addEventListener('pointerup',up);
+ screen.addEventListener('pointercancel',up);
+ root.querySelector('#solo-eraser-count').addEventListener('change',reset);
+ root.querySelector('#solo-eraser-reset').addEventListener('click',reset);
+ function tick(){
+   if(!active)return;
+   if(match?.phase==='moving'){
+     for(let n=0;n<3;n++)advanceEraserMatch(match,1/180);
+     if(match.phase!=='moving')setMessage();
+   }
+   if(match?.phase==='ready'&&match.turnUid!=='you'&&!bottimer){
+     bottimer=setTimeout(()=>{bottimer=null;botShot();},850);
+   }
+   const c=canvas();
+   if(c&&match)renderEraserBoard(c,match,mockRoom().meta,players,pointer);
+   raf=requestAnimationFrame(tick);
+ }
+ reset();raf=requestAnimationFrame(tick);
+ return ()=>{active=false;cancelAnimationFrame(raf);clearTimeout(bottimer);};
 }
 
 function mountTetris(root){let round=String(Date.now());let frame,ready=false,inited=false,started=false,last=0,interval=null;

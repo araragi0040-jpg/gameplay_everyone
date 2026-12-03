@@ -4,7 +4,7 @@ import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
-import {createEraserController} from './eraser-controller.js?v=00110';
+import {createEraserController} from './eraser-controller.js?v=00112';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
 
