@@ -1,0 +1,46 @@
+/* 4U GAMES / Eraser Flick — isolated, projector + smartphone UI */
+.eraser-lobby{margin-top:14px;padding:18px;border:1px solid #d7e5ed;background:linear-gradient(135deg,#f8faf9,#fff7e9);border-radius:16px}
+.eraser-lobby h3{margin:0 0 8px;font-size:23px;color:#1d4154}
+.eraser-lobby p{line-height:1.65;font-size:14px}
+.eraser-select{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+.eraser-select strong{margin-right:10px}
+.eraser-select .btn{min-width:65px}
+.eraser-lobby-hint{padding:14px 12px;border-radius:10px;background:#e6f3ef;color:#125f58;text-align:center;font-size:13px;font-weight:800}
+.eraser-host{width:100%}
+.eraser-host-top{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:0 0 10px}
+.eraser-turn{font-size:clamp(15px,2vw,22px);font-weight:900;color:#0e615d}
+.eraser-round-count{white-space:nowrap;font-weight:800;font-size:13px;color:#5c6875}
+.eraser-main-layout{display:grid;grid-template-columns:minmax(0,520px) minmax(180px,1fr);gap:18px;align-items:start;justify-content:center}
+.eraser-canvas{display:block;max-width:100%;background:#eee7d5;border:5px solid #8a6444;border-radius:17px;box-shadow:0 15px 25px #2434471d;touch-action:none;user-select:none;-webkit-user-select:none}
+.eraser-canvas-host{height:min(64vh,680px);width:auto;margin:0 auto;aspect-ratio:720 / 920}
+.eraser-side{background:#f7fafb;border-radius:14px;padding:16px;min-width:0}
+.eraser-side h3{margin:0 0 12px;color:#30475b}
+.eraser-roster{display:grid;gap:8px}
+.eraser-seat{display:flex;align-items:center;gap:8px;padding:9px 8px;border:2px solid #e7ecf3;border-radius:11px;background:#fff;transition:border-color .1s}
+.eraser-seat-icon{font-size:20px}.eraser-seat strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.eraser-seat small{font-size:10px;color:#73869b;white-space:nowrap}
+.eraser-seat.is-turn{background:#dffaf1;border-color:#14a489}.eraser-seat.is-out{opacity:.42;text-decoration:line-through}
+.eraser-guide{font-size:12px;line-height:1.6;color:#576677}
+.eraser-skip{font-size:12px;width:100%;margin-top:8px}
+.eraser-results{text-align:center;padding:30px 5px 45px}.eraser-trophy{font-size:56px}.eraser-results h2{font-size:30px;margin:10px 0}
+.eraser-winner{font-size:clamp(20px,4vw,36px);font-weight:900;color:#138b76}.eraser-results-roster{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px}
+.eraser-results-roster span{background:#f6f9f8;padding:8px 14px;border-radius:10px}
+body.eraser-player-active,body.eraser-player-active #app{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-behavior:none}
+body.eraser-player-active .topbar{display:none!important}
+body.eraser-player-active .eraser-phone-layout{height:100dvh;max-height:100dvh;width:100%;max-width:640px;margin:0 auto;padding:env(safe-area-inset-top,0px) 5px env(safe-area-inset-bottom,0px);display:flex;flex-direction:column;overflow:hidden}
+.eraser-player{height:100%;width:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;gap:6px}
+.eraser-player-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;min-height:32px;flex-shrink:0;background:#ebf6f3;border-radius:8px}
+.eraser-player-top b{font-size:12px;white-space:nowrap}.eraser-phone-status{font-size:11px;font-weight:800;color:#146557;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eraser-canvas-wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.eraser-canvas-player{height:auto;width:auto;max-height:100%;max-width:100%;aspect-ratio:720/920;object-fit:contain;box-shadow:none;border-width:4px;border-radius:8px}
+.eraser-player-bottom{min-height:72px;flex-shrink:0;padding:2px 9px 8px}
+.eraser-power-label{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#255167}
+.eraser-power{height:9px;background:#d8e7eb;border-radius:100px;margin:6px 0 8px;overflow:hidden}
+.eraser-power span{display:block;height:100%;width:0;background:linear-gradient(90deg,#32cdb6,#ffd05d,#f46e57);border-radius:100px}
+.eraser-hint{font-size:11px;text-align:center;color:#596e7f;font-weight:700}
+.eraser-error:not([hidden]){padding:4px 5px;color:#a9232a;font-size:10px;background:#fff4f3;border-radius:5px}
+.eraser-error[hidden]{display:none}
+.eraser-phone-results,.eraser-spectator{text-align:center;padding:26px 15px}
+@media(max-width:780px){.eraser-main-layout{grid-template-columns:minmax(0,1fr)}.eraser-canvas-host{height:min(60vh,600px)}.eraser-side{padding:9px}.eraser-roster{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:610px){.eraser-player-top{min-height:27px;padding:3px 6px}.eraser-player-bottom{min-height:58px;padding-bottom:3px}.eraser-hint{font-size:10px}}
+@media(min-width:950px){body.eraser-host-active .topbar,body.eraser-host-active .room-header,body.eraser-host-active .host-sidebar,body.eraser-host-active .footnote{display:none!important}body.eraser-host-active .host-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:'main';padding:0;max-width:none}body.eraser-host-active .host-main{grid-area:main;max-width:none}body.eraser-host-active .game-stage{min-height:100dvh;border-radius:0;box-shadow:none}body.eraser-host-active .stage-top{padding:7px 15px}body.eraser-host-active .game-stage-body{padding:8px 14px}body.eraser-host-active .eraser-canvas-host{height:min(76vh,810px)}body.eraser-host-active .eraser-main-layout{grid-template-columns:minmax(0,640px) minmax(210px,260px)}}

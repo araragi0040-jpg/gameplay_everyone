@@ -72,6 +72,29 @@
               ".validate": "newData.val() === true"
             }
           }
+        },
+        "eraserReady": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'eraser_flick' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('eraserSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('1').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('2').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('3').val() === auth.uid) && root.child('rooms').child($room).child('meta').child('phase').val() === 'preparing'",
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
+        },
+        "eraserShots": {
+          "$round": {
+            "$uid": {
+              "$shot": {
+                ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'eraser_flick' && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('eraserSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('1').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('2').val() === auth.uid || root.child('rooms').child($room).child('meta').child('eraserSeats').child('3').val() === auth.uid) && !data.exists() && root.child('rooms').child($room).child('meta').child('phase').val() === 'playing' && root.child('rooms').child($room).child('eraserSnapshots').child($round).child('phase').val() === 'ready' && root.child('rooms').child($room).child('eraserSnapshots').child($round).child('turnUid').val() === auth.uid",
+                ".validate": "newData.hasChildren(['dx','dy','power','turnToken','at']) && newData.child('dx').isNumber() && newData.child('dx').val() >= -1.001 && newData.child('dx').val() <= 1.001 && newData.child('dy').isNumber() && newData.child('dy').val() >= -1.001 && newData.child('dy').val() <= 1.001 && newData.child('power').isNumber() && newData.child('power').val() >= 0.08 && newData.child('power').val() <= 1 && newData.child('turnToken').isNumber() && newData.child('turnToken').val() === root.child('rooms').child($room).child('eraserSnapshots').child($round).child('turnToken').val() && newData.child('at').isNumber()"
+              }
+            }
+          }
+        },
+        "eraserSnapshots": {
+          "$round": {
+            ".validate": "newData.hasChildren(['round','phase','erasers','turnToken','seq','shots','at']) && newData.child('round').isNumber() && newData.child('turnToken').isNumber() && newData.child('seq').isNumber() && newData.child('shots').isNumber() && newData.child('at').isNumber() && (newData.child('phase').val() === 'ready' || newData.child('phase').val() === 'moving' || newData.child('phase').val() === 'over')"
+          }
         }
       }
     },

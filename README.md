@@ -1,7 +1,14 @@
-# 4U GAMES v001.8 — 大喜利送信時のエラー表示修正
+# 4U GAMES v001.9｜消しゴム飛ばし統合版
 
-基本仕様と統合手順：`README_OGIRI.md`
+既存の4U GAMES v001.8を基に、新ゲーム「🧽 消しゴム飛ばし」を共通ルームへ追加したバージョンです。
 
-今回の修正内容・更新手順・トラブル対応：`README_OGIRI_SEND_FIX.md`
+- **新規ゲーム仕様・操作・更新手順**：`README_ERASER.md`
+- **GitHub差し替えZIPのファイル一覧**：`PATCH_README_ERASER.md`
+- **共同開発用・変更箇所の説明**：`INTEGRATION_REQUEST_ERASER.md`
+- **テスト実施内容・未検証項目**：`TEST_REPORT_ERASER.md`
+- **既存の大喜利の説明**：`README_OGIRI.md` / `README_OGIRI_SEND_FIX.md`
 
-既存v001.7からの差し替えZIPは `gameplay_everyone-ogiri-v001.8-patch.zip` を使用してください。既存のFirebase設定 `src/config.js` は上書きしないでください。
+### 最重要
+`firebase.rules.json`は**Firebase Console → Realtime Database → ルール**で公開する必要があります。GitHubにアップしただけでは、消しゴム操作の同期は動作しません。
+
+既存の`src/config.js`は変更していません。差し替えZIPにも含めていません。
