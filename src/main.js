@@ -1,11 +1,11 @@
 import { store,storeMode } from './store.js';
-import { games,findGame } from './games/index.js?v=00114';
+import { games,findGame } from './games/index.js?v=00115';
 import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
-import {installBlackjackStore} from './games/blackjack-store.js';
-import {blackjackGame} from './games/blackjack.js?v=00114';
+import {installBlackjackStore} from './games/blackjack-store.js?v=00115';
+import {blackjackGame} from './games/blackjack.js?v=00115';
 import {createEraserController} from './eraser-controller.js?v=00112';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';

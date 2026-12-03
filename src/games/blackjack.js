@@ -215,7 +215,7 @@ async function dealRound(ctx){
   // button when one person has not submitted a bet.
 
   const shoe=await ensurePrivate(ctx,s,false);
-  const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:deal:${s.roundNo}`,active.length*2+2);
+  const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:deal:${s.roundNo}`,active.length*2+2,s.matchKey);
   let i=0;const first={},second={};
   for(const uid of active)first[uid]=draw.cards[i++];
   const dealerUp=draw.cards[i++];
@@ -267,17 +267,17 @@ async function processPlayerAction(ctx,s,uid,request){
   const type=request.type;
   if(type==='stand')hand.status='stand';
   else if(type==='hit'){
-    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
+    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1,s.matchKey);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
     const v=handValue(hand.cards);if(v.bust){hand.status='bust';hand.result='bust';hand.label='BUST';}else if(v.total===21)hand.status='stand';
   }else if(type==='double'){
     if(hand.cards.length!==2||Number(p.chips)<Number(hand.bet)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
     p.chips-=hand.bet;hand.bet*=2;
-    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
+    const draw=await ctx.store.blackjackDraw(ctx.code,request.id,1,s.matchKey);hand.cards.push(draw.cards[0]);s.shoeRemaining=draw.remaining;
     const v=handValue(hand.cards);hand.status=v.bust?'bust':'stand';if(v.bust){hand.result='bust';hand.label='BUST';}
   }else if(type==='split'){
     if((p.hands||[]).length!==1||!canSplitCards(hand.cards)||Number(p.chips)<Number(hand.bet)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
     p.chips-=hand.bet;
-    const splitDraw=await ctx.store.blackjackDraw(ctx.code,request.id,2);s.shoeRemaining=splitDraw.remaining;
+    const splitDraw=await ctx.store.blackjackDraw(ctx.code,request.id,2,s.matchKey);s.shoeRemaining=splitDraw.remaining;
     const ace=parseCard(hand.cards[0]).rank==='A';
     const hands=[
       {cards:[hand.cards[0],splitDraw.cards[0]],bet:hand.bet,status:ace?'stand':'playing',result:'',label:'',payout:0,fromSplit:true},
@@ -299,7 +299,7 @@ async function playDealer(ctx,s){
   while(true){
     const v=handValue(dealer);
     if(v.total>=17)break; // S17: soft 17 also stands.
-    const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:dealer:${s.roundNo}:${dealer.length}:${drawNo++}`,1);
+    const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:dealer:${s.roundNo}:${dealer.length}:${drawNo++}`,1,s.matchKey);
     dealer.push(draw.cards[0]);remaining=draw.remaining;
     await ctx.store.blackjackSetDealerHand(ctx.code,dealer);
   }
@@ -372,7 +372,13 @@ async function onAction(action,ctx,data){
     return true;
   }
   if(action==='blackjack-next-round'){await nextRound(ctx);clearHostStatus();return true;}
-  if(action==='blackjack-retry-sync'){lastSyncErrorAt=0;await syncHost(ctx);return true;}
+  if(action==='blackjack-retry-sync'){
+    lastSyncErrorAt=0;
+    if(s.stage==='betting')return onAction('blackjack-deal',ctx,data);
+    await syncHost(ctx);
+    if(hostRuntimeError)throw Error(hostRuntimeError);
+    return true;
+  }
   if(action==='blackjack-skip'&&s.stage==='player'){
     const next=clone(s),hand=currentHand(next);if(hand?.status==='playing')hand.status='stand';advanceTurn(next,ctx.room);next.updatedAt=Date.now();
     await ctx.store.blackjackHostPatch(ctx.code,{blackjack:next,[`blackjackActions/${roundKey(next.matchKey,next.roundNo)}/${currentUid(s)}`]:null});return true;

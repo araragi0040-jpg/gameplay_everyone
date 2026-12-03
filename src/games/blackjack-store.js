@@ -18,22 +18,59 @@ export function installBlackjackStore(store,mode){
     store.blackjackGetPrivate=async code=>(await store.api.get(ref(`blackjackPrivate/${code}`))).val()||{};
     store.blackjackResetPrivate=async(code,value)=>store.api.set(ref(`blackjackPrivate/${code}`),value);
     store.blackjackSetDealerHand=async(code,cards)=>store.api.set(ref(`blackjackPrivate/${code}/dealerHand`),cards);
-    store.blackjackDraw=async(code,opId,count)=>{
-      count=Math.max(1,Math.min(24,Number(count)||1));
-      const tx=await store.api.runTransaction(ref(`blackjackPrivate/${code}`),current=>{
-        if(!current||!Array.isArray(current.shoe))return undefined;
-        current.draws ||= {};
-        if(current.draws[opId])return current;
-        const pos=Number(current.position)||0;
-        const cards=current.shoe.slice(pos,pos+count);
-        if(cards.length!==count)return undefined;
-        current.position=pos+count;
-        current.draws[opId]={cards,remaining:current.shoe.length-current.position,at:Date.now()};
-        return current;
+    // Firebase invokes a transaction updater with null before the server value
+    // has populated its local cache. An unconditional "return undefined" here
+    // silently cancels the transaction even when a full shoe exists remotely.
+    // Fetch the host-only shoe first, and use it as an optimistic bootstrap for
+    // that first null callback. Firebase rejects a stale hash and reruns the
+    // updater against the authoritative server value before committing.
+    store.blackjackDraw=async(code,opId,count,expectedMatchKey)=>{
+      count=Number(count);
+      if(!Number.isInteger(count)||count<1||count>24)throw Error('配札枚数が不正です。');
+      if(typeof opId!=='string'||!opId||/[.#$\[\]\/]/.test(opId))throw Error('配札操作IDが不正です。');
+      const target=ref(`blackjackPrivate/${code}`);
+      const before=(await store.api.get(target)).val();
+      if(!before||!Array.isArray(before.shoe)||!before.shoe.length){
+        throw Error('山札データを読み込めません。ホスト側の山札初期化を確認してください。');
+      }
+      if(expectedMatchKey!=null&&String(before.matchKey)!==String(expectedMatchKey)){
+        throw Error('別のゲームの山札になっています。ゲームを開き直してください。');
+      }
+      const previous=before.draws?.[opId];
+      if(previous){
+        if(!Array.isArray(previous.cards)||previous.cards.length!==count)throw Error('配札履歴の枚数が一致しません。');
+        return previous; // Retry after a successful Firebase write: do not draw twice.
+      }
+      const pos=Number(before.position);
+      if(!Number.isInteger(pos)||pos<0||pos+count>before.shoe.length){
+        throw Error('山札の残り枚数が不足しています。次のラウンドで再シャッフルしてください。');
+      }
+      // A local cache miss is distinct from an empty server-side shoe.
+      // The transaction's server-side compare/retry protects concurrent updates.
+      const tx=await store.api.runTransaction(target,current=>{
+        const state=current===null?JSON.parse(JSON.stringify(before)):current;
+        if(!state||!Array.isArray(state.shoe))return undefined;
+        if(expectedMatchKey!=null&&String(state.matchKey)!==String(expectedMatchKey))return undefined;
+        state.draws ||= {};
+        if(state.draws[opId])return state;
+        const start=Number(state.position);
+        if(!Number.isInteger(start)||start<0||start+count>state.shoe.length)return undefined;
+        const cards=state.shoe.slice(start,start+count);
+        state.position=start+count;
+        state.draws[opId]={cards,remaining:state.shoe.length-state.position,at:Date.now()};
+        return state;
       },{applyLocally:false});
-      if(!tx.committed)throw Error('山札からカードを取得できませんでした。次ラウンド前に再シャッフルしてください。');
+      // The first null callback no longer aborts. Any remaining rejection is
+      // an actual change / missing shoe; describe it instead of generic shuffle.
+      if(!tx.committed){
+        const latest=(await store.api.get(target)).val();
+        if(latest?.draws?.[opId]?.cards?.length===count)return latest.draws[opId];
+        if(!latest||!Array.isArray(latest.shoe))throw Error('山札データが削除されました。ゲームを開き直してください。');
+        if(expectedMatchKey!=null&&String(latest.matchKey)!==String(expectedMatchKey))throw Error('別のゲームの山札になっています。ゲームを開き直してください。');
+        throw Error('山札の配札を確定できませんでした。通信状態をご確認ください。');
+      }
       const draw=tx.snapshot.val()?.draws?.[opId];
-      if(!draw?.cards?.length)throw Error('カード取得結果が見つかりません。');
+      if(!Array.isArray(draw?.cards)||draw.cards.length!==count)throw Error('カード取得結果が不正です。');
       return draw;
     };
   }else{
