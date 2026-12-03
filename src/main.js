@@ -1,4 +1,5 @@
 import { store,storeMode } from './store.js';
+import { createQrScanner,parseRoomQrPayload } from './qr-scanner.js?v=00120';
 import { games,findGame } from './games/index.js?v=00118';
 import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
@@ -12,6 +13,7 @@ import { createBattleController } from './battle-controller.js';
 
 const app=document.getElementById('app');
 const tryBlackjackAllInTap=createBlackjackSecretTapHandler();
+const qrScanner=createQrScanner({onRoomCode:openScannedRoom});
 installOgiriStore(store,storeMode);
 installEraserStore(store,storeMode);
 installBlackjackStore(store,storeMode);
@@ -227,13 +229,13 @@ function connectNotice(){
 }
 function topbar(){return `<header class="topbar"><a class="logo" href="./"><span class="logo-mark">4U</span><span>GAMES</span></a><div class="topbar-right">${modeLabel()}</div></header>`;}
 function alert(){return state.error?`<div class="error" role="alert">${escapeHtml(state.error)}</div>`:'';}
-function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p>${connectNotice()}
+function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p><button type="button" class="btn primary qr-hero-scan" data-action="scan-qr">📷 QRコードを読み取って参加</button>${connectNotice()}
     <div class="entry-grid"><section class="panel entry-panel"><div class="entry-icon">🖥️</div><h2>ゲームを開催する</h2><p class="muted">プロジェクターにつなぐPCで操作します。</p><button class="btn primary full" data-action="create" ${state.loading?'disabled':''}>＋ 新しい部屋を作る</button></section>
-    <section class="panel entry-panel"><div class="entry-icon">🕹️</div><h2>1台でお試しプレイ</h2><p class="muted">スマホ1台で練習。PCもルーム登録も不要です。</p><a class="btn primary full" href="./solo.html">▶ ゲームを試す</a></section><section class="panel entry-panel"><div class="entry-icon">📱</div><h2>スマホから参加する</h2><p class="muted">QRを読み込むか、部屋番号を入力。</p><form id="room-form" class="join-inline"><input name="room" maxlength="6" placeholder="部屋番号 例：AB3CD4" autocomplete="off" value="${escapeHtml(state.code)}" required/><button class="btn secondary" type="submit">進む</button></form></section></div>
-    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.18</span></div></div>${alert()}`;}
+    <section class="panel entry-panel"><div class="entry-icon">🕹️</div><h2>1台でお試しプレイ</h2><p class="muted">スマホ1台で練習。PCもルーム登録も不要です。</p><a class="btn primary full" href="./solo.html">▶ ゲームを試す</a></section><section class="panel entry-panel"><div class="entry-icon">📱</div><h2>スマホから参加する</h2><p class="muted">QRを読み込むか、部屋番号を入力。</p><button class="btn primary full qr-launch" type="button" data-action="scan-qr">▣ QRコードを読み取って参加</button><div class="qr-or"><span>またはルーム番号で参加</span></div><form id="room-form" class="join-inline"><input name="room" maxlength="6" placeholder="部屋番号 例：AB3CD4" autocomplete="off" value="${escapeHtml(state.code)}" required/><button class="btn secondary" type="submit">進む</button></form></section></div>
+    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.20</span></div></div>${alert()}`;}
 function joinScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">🎮</div><div class="eyebrow">ROOM ${escapeHtml(state.code)}</div><h1>ゲームに参加しよう！</h1><p class="muted">好きなニックネームを入力してください。</p>
     <form id="join-form"><label for="nickname">ニックネーム（16文字まで）</label><input id="nickname" name="nickname" maxlength="16" autocomplete="nickname" placeholder="例：しゅう" value="${escapeHtml(localStorage.getItem('4u_games_name')||'')}" required autofocus/>
-    <button class="btn primary full" type="submit">この名前で参加する</button></form><p class="small">アカウント登録は不要です。参加後はゲームが自動で切り替わります。</p><p class="small center"><a href="./solo.html">🕹️ 1台だけでお試しプレイ</a></p></section>${alert()}</div>`;}
+    <button class="btn primary full" type="submit">この名前で参加する</button></form><p class="small">アカウント登録は不要です。参加後はゲームが自動で切り替わります。</p><button type="button" class="btn outline full qr-scan-again" data-action="scan-qr">▣ 別のQRコードを読み取る</button><p class="small center"><a href="./solo.html">🕹️ 1台だけでお試しプレイ</a></p></section>${alert()}</div>`;}
 function roomHeader(isHost){return `<section class="room-header"><div><span class="eyebrow">${isHost?'HOST SCREEN':'PLAYER SCREEN'}</span><h1>${isHost?'みんなのゲームルーム':'ゲームに参加中'}</h1><div class="room-sub">ルーム <strong>${escapeHtml(state.code)}</strong>　・　${getParticipants(state.room).length}人参加</div></div><div class="room-code">${escapeHtml(state.code)}</div></section>`;}
 function roster(){const people=getParticipants(state.room);return `<div class="roster">${people.length?people.map(([uid,p])=>`<span class="player-chip"><span class="online-dot"></span>${escapeHtml(p.name)}</span>`).join(''):'<span class="muted">参加者を待っています…</span>'}</div>`;}
 function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),isPlaying=meta.phase!=='lobby';
@@ -245,7 +247,7 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.18 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.20 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;
@@ -257,7 +259,7 @@ function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.game
  `<div class="player-game">${game.player(room,state.uid)}</div>`}</section>
  <section class="panel mini-members"><div class="panel-label">👥 参加中のメンバー</div>${roster()}</section><footer class="footnote">画面を閉じても、同じ端末なら再参加できます。</footer></div>`;
 }
-function errorScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">💭</div><h1>ルームが見つかりません</h1><p class="muted">${storeMode==='demo'?'デモモードの部屋は作成したPC・ブラウザの中にしか保存されません。スマホでは見つかりません。Firebaseを設定してオンライン公開してください。':'部屋番号が違う、部屋が終了した、またはPCとスマホで異なるFirebaseプロジェクトを使用している可能性があります。'}</p>${alert()}<a class="btn primary full" href="./">トップへ戻る</a></section></div>`;}
+function errorScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">💭</div><h1>ルームが見つかりません</h1><p class="muted">${storeMode==='demo'?'デモモードの部屋は作成したPC・ブラウザの中にしか保存されません。スマホでは見つかりません。Firebaseを設定してオンライン公開してください。':'部屋番号が違う、部屋が終了した、またはPCとスマホで異なるFirebaseプロジェクトを使用している可能性があります。'}</p>${alert()}<button class="btn primary full" data-action="scan-qr">▣ 別のQRコードを読み取る</button><a class="btn outline full qr-scan-again" href="./">トップへ戻る</a></section></div>`;}
 function render(){
  const meta=state.room?.meta;
  const role=state.hostWanted&&meta?.hostUid===state.uid?'host':'player';
@@ -317,9 +319,15 @@ setInterval(()=>{
 },800);
 
 function setError(err){state.error=(err?.message||String(err));console.error(err);render();}
+function openScannedRoom(code){
+  // The scanner only yields a validated, same-site room code. Never execute QR URLs.
+  qrScanner.close();
+  state.room=null;state.hostWanted=false;state.error='';state.joining=true;
+  state.loading=true;setUrl(code,false);render();subscribe(code);
+}
 function setUrl(code,host){const u=new URL(location.href);u.search='';u.searchParams.set('room',code);if(host)u.searchParams.set('host','1');history.replaceState({},'',u);}
 function subscribe(code){state.unsubscribe?.();state.code=code;
- state.unsubscribe=store.subscribe(code,(room,error)=>{state.room=room;state.joining=false;if(error)state.error=`通信・権限エラー：${error.message||error}`;render();});}
+ state.unsubscribe=store.subscribe(code,(room,error)=>{state.room=room;state.joining=false;state.loading=false;if(error)state.error=`通信・権限エラー：${error.message||error}`;render();});}
 async function createRoom(){state.error='';state.loading=true;render();try{const code=await store.createRoom();state.hostWanted=true;setUrl(code,true);state.loading=false;subscribe(code);}catch(e){state.loading=false;setError(e);}}
 async function joinRoom(name){
  state.error='';state.loading=true;render();try{await store.join(state.code,name);localStorage.setItem('4u_games_name',name);state.loading=false;render();}catch(e){state.loading=false;setError(e);}
@@ -399,6 +407,7 @@ async function runAction(el){
    return;
  }
  switch(action){
+  case 'scan-qr':qrScanner.open();break;
   case 'create':await createRoom();break;
   case 'copy-link':{const link=joinLink(state.code);try{await navigator.clipboard.writeText(link);el.textContent='✓ コピーしました';setTimeout(()=>{if(el.isConnected)el.textContent='🔗 参加URLをコピー';},1700);}catch{window.prompt('参加URLをコピーしてください',link);}break;}
   case 'choose':if(meta?.phase==='lobby'&&games.some(g=>g.id===el.dataset.game))await hostMeta({gameId:el.dataset.game});break;
@@ -550,7 +559,7 @@ app.addEventListener('submit',e=>{
  if(e.target.id==='room-form'){
   e.preventDefault();const data=new FormData(e.target);const code=String(data.get('room')||'').trim().toUpperCase().replace(/[^A-Z2-9]/g,'');
   if(code.length!==6){state.error='6桁の部屋番号を入力してください。';render();return;}
-  setUrl(code,false);state.code=code;state.hostWanted=false;state.error='';subscribe(code);
+  openScannedRoom(code);
  }
  if(e.target.id==='join-form'){
   e.preventDefault();const name=String(new FormData(e.target).get('nickname')||'').trim().slice(0,16);

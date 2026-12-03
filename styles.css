@@ -115,3 +115,36 @@ body.battle-host-active .battle-team-summary{padding:5px 0;gap:8px}
 body.battle-host-active .battle-team-row{padding:5px 9px;font-size:12px}
 body.battle-host-active .battle-host-view>.small{display:none}
 }
+
+/* v001.20 - built-in QR joining (camera view opens inside the site) */
+.qr-launch{min-height:54px;font-size:16px;margin:3px 0 12px}
+.qr-scan-again{margin-top:12px}
+.qr-or{display:flex;gap:12px;align-items:center;color:#7c899e;font-size:12px;margin:5px 0 14px}
+.qr-or:before,.qr-or:after{content:'';height:1px;flex:1;background:#dfe7f0}
+.qr-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(9,22,41,.78);padding:env(safe-area-inset-top,12px) 10px env(safe-area-inset-bottom,12px)}
+.qr-dialog{width:min(100%,480px);max-height:calc(100dvh - 24px);overflow-y:auto;background:#fff;border-radius:19px;padding:18px;color:#1d2e46;box-shadow:0 22px 80px #0007}
+.qr-dialog h2{font-size:19px;margin:0 0 5px}
+.qr-dialog-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.qr-dialog-heading .btn{min-width:62px;min-height:38px;padding:7px 9px}
+.qr-camera-frame{position:relative;width:100%;aspect-ratio:4/3;max-height:48dvh;background:#0a1725;overflow:hidden;border-radius:13px}
+.qr-camera-frame video{width:100%;height:100%;object-fit:cover;display:block}
+.qr-crosshair{position:absolute;width:64%;aspect-ratio:1;max-height:88%;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #fbe36e;border-radius:15px;box-shadow:0 0 0 999px rgba(0,0,0,.1);pointer-events:none}
+.qr-help{font-size:12px;line-height:1.55;color:#71819b;margin:8px 0}
+.qr-scan-status{font-size:13px;min-height:38px;padding:10px 12px;border-radius:10px;background:#ecf5ff;color:#235795;margin-top:10px;line-height:1.5}
+.qr-scan-status.is-error{background:#ffeded;color:#a73746}
+.qr-fallback{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid #e8eef5;padding-top:13px;margin-top:13px}
+.qr-fallback .btn{font-size:12px;min-height:42px}
+.qr-file-label{cursor:pointer}
+.qr-file-input{position:absolute;left:-99999px;opacity:0;width:1px;height:1px}
+.qr-manual-form{display:flex;gap:7px;width:100%;margin-top:2px}
+.qr-manual-form input{width:0;flex:1;min-width:0}
+@media(max-width:520px){.qr-dialog{padding:13px}.qr-dialog h2{font-size:18px}.qr-camera-frame{max-height:43dvh}.qr-overlay{padding:8px}}
+
+.qr-hero-scan{display:none}
+@media(max-width:580px){
+ .landing{padding-top:25px}
+ .landing>h1{margin-bottom:13px}
+ .landing .lead{margin-bottom:22px}
+ .qr-hero-scan{display:flex;width:100%;min-height:52px;margin:0 0 22px;font-size:16px}
+ .entry-grid>.entry-panel:last-child{order:-1}
+}
