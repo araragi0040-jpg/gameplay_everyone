@@ -112,6 +112,7 @@ function hostView(room){
     ${s.stage==='betting'?`<div class="bj-host-controls"><div><b>ベット確定 ${accepted.length} / ${eligible.length}人</b><small>${!mayDeal?(eligible.length?'少なくとも1人のスマホでベットを選んでください。選択済みなのに反映されない場合はFirebaseルールを確認してください。':'参加者がオフライン、またはベット可能なチップがありません。接続状態を確認してください。'):skipNames.length?'未ベット：'+h(skipNames.join('・'))+'（配札すると今回は見送り）':'全員のベットがそろいました。'} ${s.seats.some(uid=>room.players?.[uid]?.online!==true)?'切断中の参加者もこのラウンドは見送りになります。':''}</small></div><button class="btn primary bj-host-mainbtn" data-action="blackjack-deal" ${mayDeal?'':'disabled'}>${skipNames.length?'ベット済みの人にカードを配る':'カードを配る'}</button></div>`:''}
     <div class="bj-host-runtime-status" role="alert" ${runtimeMessage?'':'hidden'}>${runtimeMessage}${runtimeMessage?'　<button class="btn outline" data-action="blackjack-retry-sync">再試行</button>':''}</div>
     ${s.stage==='player'&&current&&room.players?.[current]?.online!==true?`<div class="bj-host-controls warning"><div><b>${h(nameOf(room,current))} さんが切断中</b><small>復帰を待つか、この手をスタンド扱いにして進行できます。</small></div><button class="btn secondary" data-action="blackjack-skip">スタンド扱いで進める</button></div>`:''}
+    ${s.stage==='dealer'?`<div class="bj-host-controls"><div><b>ディーラーが自動でプレイしています</b><small>全員の操作完了後、自動で追加カードを引き、勝敗とチップを精算します。進まない場合は再試行できます。</small></div><button class="btn secondary" data-action="blackjack-retry-sync">ディーラーの進行を再試行</button></div>`:''}
     ${s.stage==='settlement'?`<div class="bj-host-controls"><div><b>ラウンド結果</b><small>各スマホにも結果が表示されています。</small></div><button class="btn primary bj-host-mainbtn" data-action="blackjack-next-round">${s.roundNo>=s.totalRounds?'最終結果へ':'次のラウンド'}</button></div>`:''}
     <p class="bj-message">${h(s.message||'')}</p></section>`;
 }
@@ -214,8 +215,15 @@ async function dealRound(ctx){
   // Unbet / disconnected players sit out this round. This avoids a stuck Deal
   // button when one person has not submitted a bet.
 
-  const shoe=await ensurePrivate(ctx,s,false);
-  const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:deal:${s.roundNo}`,active.length*2+2,s.matchKey);
+  // If the deal's private draw was committed but publishing the public room
+  // failed, retry with exactly those cards. Do not reshuffle the shoe mid-round.
+  const dealOpId=`${s.matchKey}:deal:${s.roundNo}`;
+  const privateBefore=await ctx.store.blackjackGetPrivate(ctx.code);
+  const priorDeal=String(privateBefore.matchKey)===String(s.matchKey)&&privateBefore.draws?.[dealOpId];
+  const shoe=priorDeal
+    ? {remaining:Math.max(0,(privateBefore.shoe?.length||0)-(Number(privateBefore.position)||0)),reshuffled:false}
+    : await ensurePrivate(ctx,s,false);
+  const draw=await ctx.store.blackjackDraw(ctx.code,dealOpId,active.length*2+2,s.matchKey);
   let i=0;const first={},second={};
   for(const uid of active)first[uid]=draw.cards[i++];
   const dealerUp=draw.cards[i++];
@@ -263,7 +271,7 @@ async function processPlayerAction(ctx,s,uid,request){
   if(s.stage!=='player'||uid!==currentUid(s)||!request){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
   if(Number(request.turnToken)!==Number(s.turnToken)||Number(request.hand)!==Number(s.currentHand)){await ctx.store.blackjackHostPatch(ctx.code,{[path]:null});return;}
   const hand=currentHand(s),p=currentPlayer(s);
-  if(!hand||hand.status!=='playing'){advanceTurn(s,ctx.room);await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[path]:null});return;}
+  if(!hand||hand.status!=='playing'){advanceTurn(s,ctx.room);await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[path]:null});return s.stage==='dealer'?s:null;}
   const type=request.type;
   if(type==='stand')hand.status='stand';
   else if(type==='hit'){
@@ -289,19 +297,37 @@ async function processPlayerAction(ctx,s,uid,request){
   if(currentHand(s)?.status!=='playing')advanceTurn(s,ctx.room);
   s.updatedAt=Date.now();
   await ctx.store.blackjackHostPatch(ctx.code,{blackjack:s,[path]:null});
+  // Returning the just-committed stage avoids relying on another onValue event:
+  // Firebase may notify the host while syncHost is still busy, so the event
+  // handler cannot safely start a second sync in that moment.
+  return s.stage==='dealer'?s:null;
 }
 
 async function playDealer(ctx,s){
   const priv=await ctx.store.blackjackGetPrivate(ctx.code);
+  if(String(priv.matchKey)!==String(s.matchKey))throw Error('ディーラーの山札が別のゲームのものです。新しいルームで開始してください。');
   let dealer=Array.isArray(priv.dealerHand)?[...priv.dealerHand]:[];
   if(dealer.length<2)throw Error('ディーラーの伏せ札を復元できません。');
-  let drawNo=0,remaining=Number(s.shoeRemaining)||0;
-  while(true){
-    const v=handValue(dealer);
-    if(v.total>=17)break; // S17: soft 17 also stands.
-    const draw=await ctx.store.blackjackDraw(ctx.code,`${s.matchKey}:dealer:${s.roundNo}:${dealer.length}:${drawNo++}`,1,s.matchKey);
-    dealer.push(draw.cards[0]);remaining=draw.remaining;
-    await ctx.store.blackjackSetDealerHand(ctx.code,dealer);
+  // The private shoe is authoritative. On reconnect/retry, it may contain
+  // draws that are not yet reflected by the public shoeRemaining counter.
+  let remaining=Array.isArray(priv.shoe)
+    ? Math.max(0,priv.shoe.length-(Number(priv.position)||0))
+    : Number(s.shoeRemaining)||0;
+  // Do not consume cards if every player already busted or has a natural BJ.
+  // The dealer only needs to reveal the hole card and settle those hands.
+  const hasLiveHand=s.seats.some(uid=>(s.players?.[uid]?.hands||[]).some(hand=>{
+    const cards=hand.cards||[];
+    return !handValue(cards).bust&&!isNaturalBlackjack(cards,Boolean(hand.fromSplit));
+  }));
+  if(hasLiveHand){
+    while(handValue(dealer).total<17){ // S17: also stand on soft 17.
+      // The operation ID depends on the current number of dealer cards, so
+      // replaying after a failed network write returns the same card.
+      const opId=`${s.matchKey}:dealer:${s.roundNo}:${dealer.length}`;
+      const draw=await ctx.store.blackjackDraw(ctx.code,opId,1,s.matchKey);
+      dealer.push(draw.cards[0]);remaining=draw.remaining;
+      await ctx.store.blackjackSetDealerHand(ctx.code,dealer);
+    }
   }
   await settle(ctx,s,dealer,remaining,'ディーラーの勝負が終了しました。');
 }
@@ -340,7 +366,13 @@ async function syncHost(ctx){
     if(s.stage==='dealer'){await playDealer(ctx,clone(s));clearHostStatus();return;}
     if(s.stage==='player'){
       const uid=currentUid(s),request=actionMap(ctx.room,s)[uid];
-      if(request){await processPlayerAction(ctx,clone(s),uid,request);clearHostStatus();}
+      if(request){
+        const dealerStage=await processPlayerAction(ctx,clone(s),uid,request);
+        // Critical: the last player's STAND/HIT/DOUBLE/SPLIT must complete
+        // the dealer automatically within this same host task.
+        if(dealerStage?.stage==='dealer')await playDealer(ctx,dealerStage);
+        clearHostStatus();
+      }
     }
   }catch(err){lastSyncErrorAt=Date.now();hostStatusError(err);console.error('blackjack host sync:',err);}
   finally{hostBusy=false;}
@@ -381,13 +413,25 @@ async function onAction(action,ctx,data){
   }
   if(action==='blackjack-skip'&&s.stage==='player'){
     const next=clone(s),hand=currentHand(next);if(hand?.status==='playing')hand.status='stand';advanceTurn(next,ctx.room);next.updatedAt=Date.now();
-    await ctx.store.blackjackHostPatch(ctx.code,{blackjack:next,[`blackjackActions/${roundKey(next.matchKey,next.roundNo)}/${currentUid(s)}`]:null});return true;
+    await ctx.store.blackjackHostPatch(ctx.code,{blackjack:next,[`blackjackActions/${roundKey(next.matchKey,next.roundNo)}/${currentUid(s)}`]:null});
+    // Skipping an offline final player should also advance the dealer now,
+    // not wait for another Realtime Database event.
+    if(next.stage==='dealer'&&!hostBusy)await syncHost({...ctx,room:{...ctx.room,blackjack:next}});
+    return true;
   }
+  return false;
+}
+
+function needsHostSync(room){
+  const s=bj(room);
+  if(!s)return false;
+  if(s.stage==='dealer'||(s.stage==='syncing'&&!s.privateReady))return true;
+  if(s.stage==='player')return Boolean(actionMap(room,s)[currentUid(s)]);
   return false;
 }
 
 export const blackjackGame={
   id:'blackjack',icon:'🃏',title:'CASINO ブラックジャック',subtitle:'6デッキ・チップ制／HIT・STAND・DOUBLE・SPLIT',
   info:'全員が同じディーラーと勝負。1,000チップ開始、10ラウンド終了時の所持チップで順位を競います。',
-  lobby:lobbyView,host:hostView,player:playerView,onAction,createMatch:createBlackjackMatch,syncHost
+  lobby:lobbyView,host:hostView,player:playerView,onAction,createMatch:createBlackjackMatch,syncHost,needsHostSync
 };
