@@ -6,7 +6,7 @@ import {generatePrompt} from './games/ogiri-prompts.js';
 import {BOARD, initialEraserMatch, fireEraser, advanceEraserMatch, aimFromDrag, describeMatch} from './games/eraser-engine.js?v=00110';
 import {eraserGame} from './games/eraser.js?v=00110';
 import {renderEraserBoard} from './games/eraser-renderer.js?v=00112';
-import {mountBlackjackSolo} from './games/blackjack-solo.js';
+import {mountBlackjackSolo} from './games/blackjack-solo.js?v=00114';
 
 const app=document.getElementById('solo-app');
 const encode=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));

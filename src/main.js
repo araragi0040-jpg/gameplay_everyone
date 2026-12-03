@@ -1,11 +1,11 @@
 import { store,storeMode } from './store.js';
-import { games,findGame } from './games/index.js';
+import { games,findGame } from './games/index.js?v=00114';
 import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
 import {installBlackjackStore} from './games/blackjack-store.js';
-import {blackjackGame} from './games/blackjack.js';
+import {blackjackGame} from './games/blackjack.js?v=00114';
 import {createEraserController} from './eraser-controller.js?v=00112';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
@@ -244,7 +244,7 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.13 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.14 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;

@@ -4,7 +4,7 @@
  * Room/host/player/store are simulated strictly in memory; no Firebase, localStorage,
  * or second copy of blackjack gameplay logic is used.
  */
-import {blackjackGame} from './blackjack.js';
+import {blackjackGame} from './blackjack.js?v=00114';
 import {roundKey} from './blackjack-data.js';
 
 const HOST='bj-local-host';
