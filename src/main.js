@@ -5,7 +5,7 @@ import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
 import {installBlackjackStore} from './games/blackjack-store.js?v=00118';
-import {blackjackGame,blackjackRounds,createBlackjackSecretTapHandler} from './games/blackjack.js?v=00118';
+import {blackjackGame,blackjackRounds,createBlackjackSecretTapHandler} from './games/blackjack.js?v=00119';
 import {createEraserController} from './eraser-controller.js?v=00112';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
@@ -531,14 +531,20 @@ app.addEventListener('click',e=>{
   const el=e.target.closest('[data-tetris-action]');
   if(el&&e.detail===0&&!el.disabled)sendTetrisInput(el.dataset.tetrisAction);
 });
-app.addEventListener('click',e=>{
+// Use touch/pointer events directly: in some iOS Safari versions a tap on a
+// non-button element never bubbles as a `click` to #app.
+function handleBlackjackSecretTap(e){
   const room=state.room;
   if(!room||room.meta?.gameId!=='blackjack'||state.hostWanted)return;
   void tryBlackjackAllInTap(e,room,state.uid,async()=>{
     await blackjackGame.onAction('blackjack-bet',{room:state.room,store,uid:state.uid,code:state.code},{value:'-1'});
     state.error='';
   }).catch(setError);
-});
+}
+for(const name of ['pointerdown','pointermove','pointerup','pointercancel',
+                   'touchstart','touchmove','touchend','touchcancel','click']){
+  app.addEventListener(name,handleBlackjackSecretTap,{capture:true,passive:true});
+}
 app.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el||el.disabled)return;runAction(el).catch(setError);});
 app.addEventListener('submit',e=>{
  if(e.target.id==='room-form'){

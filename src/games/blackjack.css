@@ -25,7 +25,7 @@ body.blackjack-player-active,body.blackjack-player-active #app{height:100dvh;max
 .bj-round-presets .btn{min-width:65px;padding:8px 12px}
 .bj-round-custom{display:flex;align-items:center;gap:10px;color:#526b83;font-weight:700;font-size:13px}
 .bj-round-custom input{max-width:100px;padding:8px 10px;border:1px solid #c8d5e4;border-radius:9px;font:inherit;background:#fff}
-.bj-bet-tap-zone{user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.bj-bet-tap-zone{user-select:none;-webkit-user-select:none;touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bj-allin-active{color:#fff3a5!important;font-weight:900}
 .bj-solo-setup{width:min(95%,440px);margin:auto;display:flex;flex-direction:column;gap:13px;padding:22px;background:#0b644a;color:#fff;border-radius:18px;align-items:stretch;text-align:center}
 .bj-solo-setup h2{font-size:25px;margin:2px 0}

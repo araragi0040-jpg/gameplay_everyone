@@ -4,7 +4,7 @@
  * Room/host/player/store are simulated strictly in memory; no Firebase, localStorage,
  * or second copy of blackjack gameplay logic is used.
  */
-import {blackjackGame,blackjackRounds,createBlackjackSecretTapHandler} from './blackjack.js?v=00118';
+import {blackjackGame,blackjackRounds,createBlackjackSecretTapHandler} from './blackjack.js?v=00119';
 
 const HOST='bj-local-host';
 const YOU='bj-local-player';
@@ -84,15 +84,6 @@ export function mountBlackjackSolo(root){
     finally{working=false;draw();}
   }
   async function onClick(e){
-    if(started&&!clicking){
-      const isSecret=tryBlackjackAllInTap(e,room,YOU,async()=>{
-        clicking=true;
-        try{await blackjackGame.onAction('blackjack-bet',ctxPlayer(),{value:'-1'});error='';}
-        catch(err){error=err.message||String(err);console.error(err);}
-        finally{clicking=false;draw();void pulse();}
-      });
-      void isSecret.catch(err=>{error=err.message||String(err);draw();});
-    }
     const el=e.target.closest('button[data-action],button[data-solo-bj]');
     if(!el||disposed||clicking||el.disabled)return;
     const solo=el.dataset.soloBj;
@@ -112,8 +103,20 @@ export function mountBlackjackSolo(root){
     }catch(e){error=e.message||String(e);console.error(e);}
     finally{clicking=false;draw();void pulse();}
   }
+  function handleSecretInput(e){
+    if(!started||clicking||disposed)return;
+    void tryBlackjackAllInTap(e,room,YOU,async()=>{
+      clicking=true;
+      try{await blackjackGame.onAction('blackjack-bet',ctxPlayer(),{value:'-1'});error='';}
+      catch(err){error=err.message||String(err);console.error(err);}
+      finally{clicking=false;draw();void pulse();}
+    }).catch(err=>{error=err.message||String(err);draw();});
+  }
+  const secretEventNames=['pointerdown','pointermove','pointerup','pointercancel',
+                          'touchstart','touchmove','touchend','touchcancel','click'];
+  for(const name of secretEventNames)root.addEventListener(name,handleSecretInput,{capture:true,passive:true});
   root.addEventListener('click',onClick);
   draw();
   timer=setInterval(pulse,150);
-  return ()=>{disposed=true;clearInterval(timer);root.removeEventListener('click',onClick);};
+  return ()=>{disposed=true;clearInterval(timer);root.removeEventListener('click',onClick);for(const name of secretEventNames)root.removeEventListener(name,handleSecretInput,true);};
 }

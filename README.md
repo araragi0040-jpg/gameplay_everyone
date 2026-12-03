@@ -1,3 +1,7 @@
+## v001.19 ブラックジャック：スマホの隠しALL-INタップ判定改善
+
+詳細：`README_BLACKJACK_ALLIN_MOBILE_FIX.md`。既存の機能・Firebaseルールは変更ありません。
+
 # v001.18 更新情報
 
 ブラックジャックの伏せ札表示・開始前ラウンド数・隠しALL-IN・マイナス残高対応は `README_BLACKJACK_118.md` を参照。**Firebaseルールの更新が必須です。**

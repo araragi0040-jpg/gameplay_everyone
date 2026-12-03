@@ -34,11 +34,62 @@ function wagerForBet(chips,raw){
     ? Math.max(BLACKJACK_MIN_BET,Math.floor(Math.max(0,Number(chips)||0)))
     : Number(raw);
 }
+// Mobile-safe 5-tap secret command. iOS Safari does not always bubble `click`
+// from non-interactive elements, so count pointer/touch *ends* instead.
+// Keep `click` as a mouse/older-browser fallback and de-duplicate synthesized
+// clicks and touch/pointer events belonging to the same physical tap.
 export function createBlackjackSecretTapHandler(){
-  let token='',taps=0,pending=false;
+  let token='',taps=0,pending=false,gesture=null,lastPhysical=null;
+  const MAX_MOVE=22;
+  const MAX_TAP_MS=900;
+  function allowed(target){
+    return Boolean(target?.closest?.('.bj-bet-tap-zone')) &&
+      !target.closest('button,a,input,select,textarea,label,[role="button"],[contenteditable]');
+  }
+  function point(event){
+    const t=event?.changedTouches?.[0]||event?.touches?.[0]||event;
+    const x=Number(t?.clientX),y=Number(t?.clientY);
+    return Number.isFinite(x)&&Number.isFinite(y)?{x,y}:null;
+  }
+  function moved(a,b,threshold=MAX_MOVE){
+    return Boolean(a&&b&&Math.hypot(a.x-b.x,a.y-b.y)>threshold);
+  }
   return async(event,room,uid,submit)=>{
-    const target=event?.target;
-    if(!target?.closest?.('.bj-bet-tap-zone')||target.closest('button,a,input,select,textarea,label,[role="button"]'))return false;
+    const type=event?.type||'click';
+    const now=Date.now();
+    const pos=point(event);
+    if(type==='pointerdown'||type==='touchstart'){
+      // Mouse activation is handled via click; don't double-count it.
+      if(type==='pointerdown'&&event.pointerType==='mouse')return false;
+      if(type==='pointerdown'&&event.isPrimary===false)return false;
+      if(type==='touchstart'&&event.touches?.length!==1){gesture=null;return false;}
+      gesture=allowed(event.target)?{start:pos,at:now,done:false,moved:false,
+        pointerId:type==='pointerdown'?event.pointerId:null}:null;
+      return false;
+    }
+    if(type==='pointercancel'||type==='touchcancel'){
+      gesture=null;
+      return false;
+    }
+    if(type==='pointermove'||type==='touchmove'){
+      if(gesture&&moved(gesture.start,pos))gesture.moved=true;
+      return false;
+    }
+    if(type==='pointerup'||type==='touchend'){
+      if(type==='pointerup'&&(event.pointerType==='mouse'||event.isPrimary===false))return false;
+      if(type==='touchend'&&event.touches?.length)return false;
+      if(!gesture||gesture.done)return false;
+      if(type==='pointerup'&&gesture.pointerId!=null&&gesture.pointerId!==event.pointerId)return false;
+      gesture.done=true;
+      if(gesture.moved||moved(gesture.start,pos)||now-gesture.at>MAX_TAP_MS||!allowed(event.target))return false;
+      lastPhysical={at:now,point:pos};
+    }else if(type==='click'){
+      if(!allowed(event.target))return false;
+      // A touchscreen normally emits a synthetic click after touchend/pointerup.
+      // Ignore ONLY that click; the next actual tap has its own down/up pair.
+      if(lastPhysical&&now-lastPhysical.at<1000&&(!pos||!lastPhysical.point||!moved(lastPhysical.point,pos,35)))return false;
+    }else return false;
+
     const s=room?.blackjack;
     if(s?.stage!=='betting'||!s.seats?.includes(uid))return false;
     const current=`${s.matchKey}:${s.roundNo}:${uid}`;
@@ -51,7 +102,6 @@ export function createBlackjackSecretTapHandler(){
     finally{pending=false;}
   };
 }
-
 // A casual dealer occasionally stands on 16. With a six-deck shoe, roughly
 // 40% at 16 + 60% at 17 gives a dealer bust rate around 25% over many rounds.
 // Cards are NEVER swapped or forced to bust. A given deal gets a stable rule
