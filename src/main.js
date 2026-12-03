@@ -4,7 +4,7 @@ import { escapeHtml,getParticipants,joinLink } from './utils.js';
 import {ogiriGame,ogiriUI} from './games/ogiri.js';
 import {installOgiriStore} from './games/ogiri-store.js';
 import {installEraserStore} from './games/eraser-store.js';
-import {createEraserController} from './eraser-controller.js';
+import {createEraserController} from './eraser-controller.js?v=00110';
 import { BATTLE_FORMATS } from './games/tetris-battle.js';
 import { createBattleController } from './battle-controller.js';
 
@@ -226,7 +226,7 @@ function alert(){return state.error?`<div class="error" role="alert">${escapeHtm
 function landing(){return `${topbar()}<div class="landing"><div class="eyebrow">KATARIBA GAME NIGHT</div><h1>ゲームも、会話も、<br><span>みんなで楽しもう。</span></h1><p class="lead">PCでゲームを選ぶ。スマホでQRから参加。<br>あとはみんなで遊ぶだけ。</p>${connectNotice()}
     <div class="entry-grid"><section class="panel entry-panel"><div class="entry-icon">🖥️</div><h2>ゲームを開催する</h2><p class="muted">プロジェクターにつなぐPCで操作します。</p><button class="btn primary full" data-action="create" ${state.loading?'disabled':''}>＋ 新しい部屋を作る</button></section>
     <section class="panel entry-panel"><div class="entry-icon">📱</div><h2>スマホから参加する</h2><p class="muted">QRを読み込むか、部屋番号を入力。</p><form id="room-form" class="join-inline"><input name="room" maxlength="6" placeholder="部屋番号 例：AB3CD4" autocomplete="off" value="${escapeHtml(state.code)}" required/><button class="btn secondary" type="submit">進む</button></form></section></div>
-    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.9</span></div></div>${alert()}`;}
+    <div class="landing-footer">${modeLabel()} <span>ゲームを追加できる共通プラットフォーム v001.10</span></div></div>${alert()}`;}
 function joinScreen(){return `${topbar()}<div class="join-wrap"><section class="panel join-panel"><div class="entry-icon">🎮</div><div class="eyebrow">ROOM ${escapeHtml(state.code)}</div><h1>ゲームに参加しよう！</h1><p class="muted">好きなニックネームを入力してください。</p>
     <form id="join-form"><label for="nickname">ニックネーム（16文字まで）</label><input id="nickname" name="nickname" maxlength="16" autocomplete="nickname" placeholder="例：しゅう" value="${escapeHtml(localStorage.getItem('4u_games_name')||'')}" required autofocus/>
     <button class="btn primary full" type="submit">この名前で参加する</button></form><p class="small">アカウント登録は不要です。参加後はゲームが自動で切り替わります。</p></section>${alert()}</div>`;}
@@ -241,7 +241,7 @@ function hostUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId
  <section class="panel"><div class="panel-label">👥 参加メンバー</div>${roster()}</section><section class="panel sidebar-bottom"><button class="btn text danger" data-action="close">ルームを終了する</button></section></div>
  <div class="host-main">${!isPlaying?`<section class="panel"><div class="panel-label">🎲 ゲームを選択</div><div class="game-cards">${games.map(g=>`<button class="game-card ${meta.gameId===g.id?'selected':''}" data-action="choose" data-game="${g.id}"><span class="game-icon">${g.icon}</span><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(g.subtitle)}</span>${meta.gameId===g.id?'<em>選択中 ✓</em>':''}</button>`).join('')}</div>${game.lobby?.(room)||''}<div class="game-toolbar"><p class="muted">${escapeHtml(game.info)}</p><button class="btn primary" data-action="start">▶ このゲームを開始</button></div></section>`:
  `<section class="panel game-stage"><div class="stage-top"><div><span class="tag tetris-stage-phase">${meta.phase==='playing'?'プレイ中':meta.phase==='preparing'?'接続準備中':'結果表示'}</span> <strong>${escapeHtml(game.title)}</strong></div><div class="host-actions"><button class="btn outline" data-action="lobby">← ゲーム一覧</button>${meta.phase==='playing'?'<button class="btn secondary" data-action="finish">終了・結果表示</button>':''}<button class="btn primary" data-action="restart">${meta.phase==='preparing'?'再同期':'もう1回'}</button></div></div><div class="game-stage-body">${game.host(room)}</div></section>`}</div>
- <footer class="footnote">4U GAMES v001.9 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
+ <footer class="footnote">4U GAMES v001.10 ・ ${storeMode==='demo'?'デモ：同じブラウザの別タブで参加をテストできます':'オンライン：リアルタイム接続中'}</footer></div>`;
 }
 function playerUI(){const room=state.room,meta=room.meta,game=findGame(meta.gameId),myName=room.players?.[state.uid]?.name||'参加者';
  if(meta.gameId==='tetris'&&['preparing','playing'].includes(meta.phase))return `${topbar()}<div class="tetris-phone-layout">${alert()}<div class="tetris-phone-head"><strong>🧱 ${escapeHtml(game.title)}</strong><span>ROOM ${escapeHtml(state.code)}</span></div>${game.player(room,state.uid)}</div>`;

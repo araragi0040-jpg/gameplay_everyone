@@ -1,7 +1,8 @@
-# 4U GAMES v001.9｜消しゴム飛ばし統合版
+# 4U GAMES v001.10｜消しゴム飛ばし統合版
 
-既存の4U GAMES v001.8を基に、新ゲーム「🧽 消しゴム飛ばし」を共通ルームへ追加したバージョンです。
+既存の4U GAMES v001.9を基に、新ゲーム「🧽 消しゴム飛ばし」を共通ルームへ追加したバージョンです。
 
+- **飛距離と乱数調整の内容**：`README_POWER_TUNING.md`
 - **新規ゲーム仕様・操作・更新手順**：`README_ERASER.md`
 - **GitHub差し替えZIPのファイル一覧**：`PATCH_README_ERASER.md`
 - **共同開発用・変更箇所の説明**：`INTEGRATION_REQUEST_ERASER.md`

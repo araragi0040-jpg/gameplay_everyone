@@ -1,5 +1,16 @@
 /** 4U GAMES eraser flick engine. Pure, deterministic (no DOM/Firebase). */
 export const BOARD={width:720,height:920,radius:37,dragMax:155,minDrag:15};
+/** Balance constants. All randomization is calculated on the host at FIRE time. */
+export const ERASER_TUNING=Object.freeze({
+  launchBase:350,       // base speed for precise weak shots
+  launchRange:2250,     // 100% sends the shooter off the desk on open paths
+  launchCurve:2.5,    // mid-power remains controllable; top end is dangerous
+  strengthJitterMin:.045,
+  strengthJitterMax:.16, // up to +/-16% of speed at full pull
+  angleJitterMinDeg:1,
+  angleJitterMaxDeg:8,   // up to +/-8 degrees at full pull
+  physicsMaxStep:16,    // substep movement (px) so fast shots cannot tunnel through other erasers
+});
 export const ERASER_COLORS=['#3bcbd0','#ffad55','#ba92ff','#73da91'];
 const presets={
   2:[[240,300],[480,620]],
@@ -19,12 +30,28 @@ export function isValidShot(shot){
   return Number.isFinite(dx)&&Number.isFinite(dy)&&Number.isFinite(power)&&Number.isInteger(turnToken)&&
     Math.abs(dx)<=1.001&&Math.abs(dy)<=1.001&&power>=0.08&&power<=1&&Math.abs(length(dx,dy)-1)<0.06&&turnToken>=0;
 }
-export function fireEraser(match,uid,shot){
+export function fireEraser(match,uid,shot,rng=Math.random){
   if(match.phase!=='ready'||match.turnUid!==uid||match.turnToken!==shot?.turnToken||!isValidShot(shot))return false;
   const disk=match.erasers.find(p=>p.uid===uid&&p.alive);
   if(!disk)return false;
-  const speed=(320+840*shot.power);
-  disk.vx=shot.dx*speed;disk.vy=shot.dy*speed;
+  // The phone sends only the player's intention. The authoritative host samples
+  // the actual power and aim exactly once, preventing a phone from choosing its
+  // own lucky result or a duplicated Firebase command from changing the shot.
+  const power=shot.power;
+  const jitter=ERASER_TUNING.strengthJitterMin+
+    (ERASER_TUNING.strengthJitterMax-ERASER_TUNING.strengthJitterMin)*power;
+  const angleRange=(ERASER_TUNING.angleJitterMinDeg+
+    (ERASER_TUNING.angleJitterMaxDeg-ERASER_TUNING.angleJitterMinDeg)*power)*Math.PI/180;
+  const strengthRandom=Math.min(1,Math.max(0,Number(rng())));
+  const directionRandom=Math.min(1,Math.max(0,Number(rng())));
+  const strengthMultiplier=1+(strengthRandom*2-1)*jitter;
+  const angleOffset=(directionRandom*2-1)*angleRange;
+  const nominalSpeed=ERASER_TUNING.launchBase+
+    ERASER_TUNING.launchRange*Math.pow(power,ERASER_TUNING.launchCurve);
+  const speed=nominalSpeed*strengthMultiplier;
+  const angle=Math.atan2(shot.dy,shot.dx)+angleOffset;
+  disk.vx=Math.cos(angle)*speed;disk.vy=Math.sin(angle)*speed;
+  match.lastShot={uid,requestedPower:power,actualSpeed:+speed.toFixed(1),angleOffsetDeg:+(angleOffset*180/Math.PI).toFixed(2)};
   match.phase='moving';match.restTicks=0;match.moveTicks=0;match.shots++;match.turnToken++;
   return true;
 }
@@ -45,36 +72,42 @@ export function advanceEraserMatch(match,dt=1/60){
   dt=clamp(dt,1/240,1/30);
   match.moveTicks++;
   const R=BOARD.radius;
-  for(const p of match.erasers){
-    if(!p.alive)continue;
-    p.x+=p.vx*dt;p.y+=p.vy*dt;
-    p.angle+=clamp(p.vx*dt/260,-0.065,0.065);
-    // A piece can slide past the desktop's edge; nothing reflects from the rim.
-    if(p.x < -R||p.x>BOARD.width+R||p.y < -R||p.y>BOARD.height+R){
-      p.alive=false;p.vx=0;p.vy=0;
+  // Fast launches require smaller collision steps. Without this, a piece moving
+  // 40+ px/frame could skip through another eraser between two frames.
+  const vmax=Math.max(0,...match.erasers.filter(p=>p.alive).map(p=>length(p.vx,p.vy)));
+  const substeps=Math.min(12,Math.max(1,Math.ceil(vmax*dt/ERASER_TUNING.physicsMaxStep)));
+  const subdt=dt/substeps;
+  const decay=Math.pow(.957,subdt*60);
+  for(let step=0;step<substeps;step++){
+    for(const p of match.erasers){
+      if(!p.alive)continue;
+      p.x+=p.vx*subdt;p.y+=p.vy*subdt;
+      p.angle+=clamp(p.vx*subdt/260,-0.065,0.065);
+      if(p.x < -R||p.x>BOARD.width+R||p.y < -R||p.y>BOARD.height+R){
+        p.alive=false;p.vx=0;p.vy=0;
+      }
     }
-  }
-  for(let i=0;i<match.erasers.length;i++)for(let j=i+1;j<match.erasers.length;j++){
-    const a=match.erasers[i],b=match.erasers[j];if(!a.alive||!b.alive)continue;
-    let dx=b.x-a.x,dy=b.y-a.y,dist=length(dx,dy);
-    const diameter=R*2;
-    if(dist>=diameter)continue;
-    if(dist<0.00001){dx=1;dy=0;dist=1;}
-    const nx=dx/dist,ny=dy/dist,overlap=diameter-dist;
-    a.x-=nx*overlap*.5;b.x+=nx*overlap*.5;
-    a.y-=ny*overlap*.5;b.y+=ny*overlap*.5;
-    const separating=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-    if(separating<0){
-      const impulse=-(1+.76)*separating/2;
-      a.vx-=impulse*nx;a.vy-=impulse*ny;
-      b.vx+=impulse*nx;b.vy+=impulse*ny;
+    for(let i=0;i<match.erasers.length;i++)for(let j=i+1;j<match.erasers.length;j++){
+      const a=match.erasers[i],b=match.erasers[j];if(!a.alive||!b.alive)continue;
+      let dx=b.x-a.x,dy=b.y-a.y,dist=length(dx,dy);
+      const diameter=R*2;
+      if(dist>=diameter)continue;
+      if(dist<0.00001){dx=1;dy=0;dist=1;}
+      const nx=dx/dist,ny=dy/dist,overlap=diameter-dist;
+      a.x-=nx*overlap*.5;b.x+=nx*overlap*.5;
+      a.y-=ny*overlap*.5;b.y+=ny*overlap*.5;
+      const separating=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+      if(separating<0){
+        const impulse=-(1+.76)*separating/2;
+        a.vx-=impulse*nx;a.vy-=impulse*ny;
+        b.vx+=impulse*nx;b.vy+=impulse*ny;
+      }
     }
-  }
-  const decay=Math.pow(.957,dt*60);
-  for(const p of match.erasers){
-    if(!p.alive)continue;
-    p.vx*=decay;p.vy*=decay;
-    if(length(p.vx,p.vy)<6){p.vx=0;p.vy=0;}
+    for(const p of match.erasers){
+      if(!p.alive)continue;
+      p.vx*=decay;p.vy*=decay;
+      if(length(p.vx,p.vy)<6){p.vx=0;p.vy=0;}
+    }
   }
   const moving=alive(match).some(p=>length(p.vx,p.vy)>8);
   match.restTicks=moving?0:match.restTicks+1;

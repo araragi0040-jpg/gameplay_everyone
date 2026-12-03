@@ -1,4 +1,4 @@
-import {BOARD,ERASER_COLORS,initialEraserMatch,fireEraser,advanceEraserMatch,aimFromDrag,describeMatch} from './games/eraser-engine.js';
+import {BOARD,ERASER_COLORS,initialEraserMatch,fireEraser,advanceEraserMatch,aimFromDrag,describeMatch} from './games/eraser-engine.js?v=00110';
 
 /** Owns canvas input and the authoritative physics running on the room host. */
 export function createEraserController({state,store,hostMeta,reportError}){

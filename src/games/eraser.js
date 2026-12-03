@@ -1,5 +1,5 @@
 import {escapeHtml,getParticipants} from '../utils.js';
-import {describeMatch} from './eraser-engine.js';
+import {describeMatch} from './eraser-engine.js?v=00110';
 export const eraserGame={
   id:'eraser_flick',icon:'🧽',title:'消しゴム飛ばし',subtitle:'ひっぱって飛ばす！2〜4人対戦',
   info:'消しゴムを逆方向に引いて離すだけ。ぶつけて机から落とし、最後まで残った人が勝ち！',
@@ -7,7 +7,7 @@ export const eraserGame={
     const selected=Math.max(2,Math.min(4,Number(room.meta.eraserCount)||2));
     const participants=getParticipants(room);
     return `<div class="eraser-lobby"><h3>🧽 消しゴム飛ばし</h3>
-      <p>自分の消しゴムを引っ張って離すと、指で引いた方向と<strong>逆方向</strong>に飛びます。最後の1人になるまで対戦！</p>
+      <p>自分の消しゴムを引っ張って離すと、指で引いた方向と<strong>逆方向</strong>に飛びます。<strong>100%は自分も落ちるほど強力！</strong>発射方向・強さには少しランダムなブレがあります。最後の1人になるまで対戦！</p>
       <div class="eraser-select"><strong>対戦人数</strong>${[2,3,4].map(n=>`<button class="btn ${n===selected?'primary':'outline'}" data-action="eraser-count" data-count="${n}">${n}人</button>`).join('')}</div>
       <p class="small">現在${participants.length}人参加中。先着${selected}人が出場します。スマホ側は1画面固定です。</p>
       <div class="eraser-lobby-hint">📱 指で引く → 🎯 矢印で狙う → 👆 離して発射 → 💥 相手を落とす</div>
@@ -34,7 +34,7 @@ export const eraserGame={
     return `<div class="eraser-player" data-eraser-player="1"><div class="eraser-player-top"><b>${['🩵','🧡','💜','💚'][seat]} PLAYER ${seat+1}</b><span class="eraser-phone-status" role="status">${m.phase==='preparing'?'同期準備中':escapeHtml(describeMatch(snap,room.players))}</span></div>
       <div class="eraser-canvas-wrap"><canvas data-eraser-canvas="player" class="eraser-canvas eraser-canvas-player" width="720" height="920" aria-label="消しゴム飛ばしの操作盤面"></canvas></div>
       <div class="eraser-player-bottom"><div class="eraser-power-label">引っぱりパワー <strong data-eraser-power="1">0%</strong></div><div class="eraser-power"><span data-eraser-power-fill="1"></span></div>
-       <div class="eraser-hint">自分の消しゴムを指で引っ張り、離すと逆方向に飛びます！</div>
+       <div class="eraser-hint">100%は飛びすぎ注意！ 発射時に強さ・方向が少しブレます。</div>
        <p class="eraser-error" hidden role="alert"></p></div></div>`;
   }
 };
