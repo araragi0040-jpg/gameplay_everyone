@@ -1,0 +1,49 @@
+import {REPAIR_DEVICES,REPAIR_STAGES,REPAIR_STAGE_ORDER,currentRepairDevice,repairProgress,rankRepairPlayers,validateRepairState} from './repair-engine.js';
+export function escapeRepair(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+export function repairTime(ms){const n=Math.max(0,Math.floor(Number(ms||0)/1000));return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;}
+export const SCREW_POINTS=[[88,81],[272,81],[88,213],[272,213]];
+export const DIRT_POINTS=[[117,97],[190,88],[249,113],[123,170],[207,188],[250,218]];
+const clickPos=(x,y)=>`left:${x/360*100}%;top:${y/300*100}%`;
+function deviceSvg(id,open=false,done=false){
+ const common=`<defs><linearGradient id="rep-body" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fffaf0"/><stop offset="1" stop-color="#e6d3c8"/></linearGradient><linearGradient id="rep-glass" x1="0" x2="1" y1="1"><stop stop-color="#d6f0dc"/><stop offset="1" stop-color="#84b9af"/></linearGradient></defs>`;
+ const outer=id==='clock'?`<ellipse cx="110" cy="69" rx="42" ry="25" fill="#d69e73" transform="rotate(-20 110 69)"/><ellipse cx="250" cy="69" rx="42" ry="25" fill="#d69e73" transform="rotate(20 250 69)"/><path d="M115 238l-20 26M245 238l20 26" stroke="#986b53" stroke-width="12" stroke-linecap="round"/><circle cx="180" cy="155" r="113" fill="#cda68d" stroke="#946b58" stroke-width="8"/><circle cx="180" cy="155" r="85" fill="${done?'#c9ead0':'#fff8e8'}" stroke="#ecd7bd" stroke-width="10"/><g stroke="#816a5b" stroke-width="4" stroke-linecap="round"><path d="M180 81v14M180 216v14M106 155h15M239 155h15"/></g><path d="M180 155v-45M180 155l35 29" fill="none" stroke="#705647" stroke-width="8" stroke-linecap="round"/><circle cx="180" cy="155" r="8" fill="#d78a74"/>`:
+ id==='console'?`<rect x="43" y="53" width="274" height="191" rx="38" fill="#b1c8db" stroke="#6e94ae" stroke-width="8"/><rect x="93" y="79" width="171" height="128" rx="17" fill="#384c64"/><rect x="107" y="91" width="143" height="104" rx="8" fill="${done?'#90d2ac':'url(#rep-glass)'}"/><path d="M143 137h58M172 109v54" stroke="#ffffffe0" stroke-width="6" stroke-linecap="round"/><g fill="#e4f1fb" stroke="#6e94ae" stroke-width="3"><circle cx="80" cy="165" r="24"/><circle cx="280" cy="135" r="12"/><circle cx="298" cy="159" r="12"/></g><path d="M80 151v28M66 165h28" stroke="#6f91b0" stroke-width="9" stroke-linecap="round"/>`:
+ `<path d="M91 53h182" stroke="#7f8a87" stroke-width="13" stroke-linecap="round"/><rect x="63" y="69" width="234" height="173" rx="46" fill="#b8d0c1" stroke="#759582" stroke-width="8"/><rect x="92" y="83" width="180" height="30" rx="15" fill="#6c877b"/><rect x="120" y="95" width="122" height="6" rx="3" fill="#cce2c7"/><path d="M304 133h16v65h-16" stroke="#7a967d" stroke-width="12" fill="none"/><circle cx="238" cy="189" r="22" fill="#ecede0" stroke="#7e9987" stroke-width="5"/><path d="M238 189l10-11" stroke="#6d9b84" stroke-width="6" stroke-linecap="round"/><path d="M115 242v14M245 242v14" stroke="#789386" stroke-width="11" stroke-linecap="round"/>`;
+ return `<svg viewBox="0 0 360 300" role="img" aria-label="修理品のイラスト" class="repair-object-svg">${common}<ellipse cx="180" cy="268" rx="130" ry="13" fill="#a8877155"/>${outer}${open?`<path d="M100 55L255 230" stroke="#ffffffc0" stroke-width="5" stroke-dasharray="7 9"/>`:''}</svg>`;
+}
+function boardSvg(g){return `<svg class="repair-circuit-svg" viewBox="0 0 360 300" aria-hidden="true"><defs><linearGradient id="rep-pcb" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#5b9e82"/><stop offset="1" stop-color="#286f61"/></linearGradient></defs><rect x="38" y="25" width="284" height="250" rx="22" fill="url(#rep-pcb)" stroke="#ddbf9d" stroke-width="9"/>${Array.from({length:6},(_,i)=>`<path d="M65 ${58+i*34}h22m178 0h22" stroke="#c9dbbc" stroke-width="2" opacity=".55"/>`).join('')}<g fill="#c4cfad" opacity=".38"><rect x="148" y="55" width="70" height="52" rx="7"/><rect x="160" y="183" width="48" height="50" rx="6"/></g>${g.wires.map((v,i)=>v?`<path d="M100 ${77+i*65}C180 ${40+i*56} 175 ${120+i*15} 255 ${77+([1,2,0][i])*65}" stroke="${['#ffb2b7','#9ae7bd','#ffe59a'][i]}" stroke-width="10" fill="none" stroke-linecap="round"/>`:``).join('')}</svg>`;}
+function stageWidget(g){
+ const device=currentRepairDevice(g),stage=g.stage;
+ if(stage==='finished')return `<div class="repair-celebrate"><div class="repair-big-emoji">✨🎉✨</div><h2>修理完了！</h2><p>${g.jobs.length}台すべてピカピカにできました。</p><strong>${g.score.toLocaleString('ja-JP')} pt</strong></div>`;
+ let object=`<div class="repair-illustration">${deviceSvg(device.id,stage==='open',stage==='test')}`;
+ if(stage==='open'||stage==='close')object+=SCREW_POINTS.map(([x,y],i)=>{
+    const active=stage==='open'?!g.screws[i]:!g.closed[i];return active?`<button type="button" class="repair-screw" style="${clickPos(x,y)}" data-repair-screw="${i}" aria-label="${stage==='open'?'外す':'締める'}ネジ ${i+1}"><span>✛</span></button>`:'';
+ }).join('');
+ if(stage==='clean')object+=DIRT_POINTS.map(([x,y],i)=>g.dirt[i]>=3?'':`<button type="button" class="repair-grime" style="${clickPos(x,y)};--grime-opacity:${1-g.dirt[i]*0.26}" data-repair-dirt="${i}" aria-label="汚れを拭く ${i+1}"><span>〰</span></button>`).join('');
+ object+='</div>';
+ if(stage==='fix'){object=`<div class="repair-board">${boardSvg(g)}<div class="repair-pin-layer">${[0,1,2].map(i=>g.wires[i]?'':`<button type="button" class="repair-pin pin-${i} pin-left" data-repair-pin="${i}" data-side="left" style="top:${(77+i*65)/300*100}%" aria-label="${['桃','緑','黄'][i]}色の左端子"></button>`).join('')}${[2,0,1].map((i,p)=>g.wires[i]?'':`<button type="button" class="repair-pin pin-${i} pin-right" data-repair-pin="${i}" data-side="right" style="top:${(77+p*65)/300*100}%" aria-label="${['桃','緑','黄'][i]}色の右端子"></button>`).join('')}</div><div class="repair-wire-guide">同じ色の丸をタップ、または引っぱってつなごう</div></div>`;}
+ if(stage==='test')object+=`<button type="button" class="repair-power-button" data-repair-power>⏻<span>電源を入れてチェック</span></button>`;
+ return object;
+}
+export function repairShell(){return `<section class="repair-player" data-repair-player><div class="repair-heading"><div><b>🛠️ ちいさな修理工房</b><small data-repair-device-name>目覚まし時計</small></div><div class="repair-heading-stat"><strong data-repair-count>1/3</strong><span>おしごと</span></div><span class="repair-clock" data-repair-time>00:00</span></div><div class="repair-progress"><span data-repair-progress></span></div><div class="repair-stage-track" data-repair-steps></div><div class="repair-bench"><div class="repair-bench-title"><span data-repair-stage-name>分解</span><small data-repair-progress-label>0%</small></div><div class="repair-canvas" data-repair-canvas></div></div><div class="repair-instruction" data-repair-hint>ネジを外してみよう！</div><div class="repair-bottom"><span data-repair-step-counter>0 / 4</span><span data-repair-net aria-live="polite"></span><button type="button" class="repair-sound" data-repair-sound aria-label="サウンド切り替え">♪ OFF</button></div></section>`;}
+export function updateRepairUI(root,g,{hint='',sync='',sound=false,selected=null}={}){
+ if(!root||!validateRepairState(g))return;
+ root.querySelector('[data-repair-device-name]').textContent=g.phase==='clear'?'オーダー完了！':currentRepairDevice(g).name;
+ root.querySelector('[data-repair-count]').textContent=`${g.jobIndex+1}/${g.jobs.length}`;
+ root.querySelector('[data-repair-time]').textContent=repairTime(g.elapsedMs);
+ root.querySelector('[data-repair-progress]').style.width=repairProgress(g)+'%';
+ root.querySelector('[data-repair-progress-label]').textContent=repairProgress(g)+'%';
+ root.querySelector('[data-repair-steps]').innerHTML=REPAIR_STAGE_ORDER.map(s=>`<span class="${g.stage===s?'active':(g.phase==='clear'||REPAIR_STAGE_ORDER.indexOf(s)<REPAIR_STAGE_ORDER.indexOf(g.stage))?'done':''}">${REPAIR_STAGES[s]}</span>`).join('');
+ root.querySelector('[data-repair-stage-name]').textContent=(g.phase==='clear'?'🎉 ':currentRepairDevice(g).emoji+'　')+REPAIR_STAGES[g.stage];
+ root.querySelector('[data-repair-canvas]').innerHTML=stageWidget(g);
+ root.querySelector('[data-repair-hint]').textContent=hint||g.lastEvent;
+ root.querySelector('[data-repair-net]').textContent=sync;
+ root.querySelector('[data-repair-sound]').textContent=sound?'♪ ON':'♪ OFF';
+ root.querySelector('[data-repair-step-counter]').textContent=g.stage==='open'?`${g.screws.reduce((a,b)=>a+b,0)}/4 ネジを外す`:g.stage==='clean'?`${g.dirt.reduce((a,b)=>a+b,0)}/18 ふき取り`:g.stage==='fix'?`${g.wires.reduce((a,b)=>a+b,0)}/3 配線`:g.stage==='close'?`${g.closed.reduce((a,b)=>a+b,0)}/4 ネジを締める`:g.stage==='test'?'最終チェック':`🏆 ${g.score.toLocaleString('ja-JP')} pt`;
+ root.classList.toggle('repair-done',g.phase==='clear');
+}
+export function repairHostCards(room){const all=rankRepairPlayers(room);return all.length?all.map((p,i)=>{
+ const g=p.snap,done=g?.phase==='clear',percent=g?repairProgress(g):0,device=g?currentRepairDevice(g):null;
+ return `<article class="repair-watch-card ${done?'is-done':''}"><div class="repair-watch-name"><strong>${done?'🏅 ':''}${escapeRepair(p.name)}</strong><small>${done?'COMPLETE':g?REPAIR_STAGES[g.stage]:'準備中'}</small></div><div class="repair-watch-item">${device?.emoji||'📦'}</div><div class="repair-watch-sub">${done?`✨ ${repairTime(g.elapsedMs)} / ${g.score}pt`:g?`${escapeRepair(device.name)}　${g.jobIndex+1}/${g.jobs.length}台目`:'スマホの準備待ち'}</div><div class="repair-watch-bar"><span style="width:${percent}%"></span></div><div class="repair-watch-percent">${percent}%</div></article>`;
+ }).join(''):'<div class="repair-watch-empty">🔧 スマホからの参加を待っています…</div>';}
+export function repairLeaderboard(room){return rankRepairPlayers(room).map((p,i)=>`<div class="repair-rank-row"><span>${i+1}位</span><strong>${escapeRepair(p.name)}</strong><span>${p.snap?.phase==='clear'?`✨ ${repairTime(p.snap.elapsedMs)}`:p.snap?repairProgress(p.snap)+'%':'準備中'}</span></div>`).join('');}
