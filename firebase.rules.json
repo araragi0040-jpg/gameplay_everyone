@@ -132,6 +132,34 @@
               }
             }
           }
+        },
+        "repairBoards": {
+          "$round": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('meta').child('gameId').val() === 'cozy_repair' && (root.child('rooms').child($room).child('meta').child('phase').val() === 'preparing' || root.child('rooms').child($room).child('meta').child('phase').val() === 'playing') && (root.child('rooms').child($room).child('meta').child('round').val() + '') === $round && (root.child('rooms').child($room).child('meta').child('repairSeats').child('0').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('1').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('2').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('3').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('4').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('5').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('6').val() === auth.uid || root.child('rooms').child($room).child('meta').child('repairSeats').child('7').val() === auth.uid)",
+              ".validate": "newData.hasChildren(['version','mode','seed','jobs','jobIndex','stage','phase','screws','dirt','wires','closed','mistakes','actions','seq','startedAt','elapsedMs','score']) && newData.child('version').val() === 1 && (newData.child('mode').val() === 'quick' || newData.child('mode').val() === 'workshop') && newData.child('seed').isNumber() && newData.child('jobs').numChildren() === (newData.child('mode').val() === 'quick' ? 1 : 3) && newData.child('jobIndex').isNumber() && newData.child('jobIndex').val() >= 0 && newData.child('jobIndex').val() < newData.child('jobs').numChildren() && (newData.child('stage').val() === 'open' || newData.child('stage').val() === 'clean' || newData.child('stage').val() === 'fix' || newData.child('stage').val() === 'close' || newData.child('stage').val() === 'test' || newData.child('stage').val() === 'finished') && (newData.child('phase').val() === 'playing' || newData.child('phase').val() === 'clear') && newData.child('screws').numChildren() === 4 && newData.child('dirt').numChildren() === 6 && newData.child('wires').numChildren() === 3 && newData.child('closed').numChildren() === 4 && newData.child('mistakes').isNumber() && newData.child('mistakes').val() >= 0 && newData.child('actions').isNumber() && newData.child('actions').val() >= 0 && newData.child('seq').isNumber() && (!data.exists() || newData.child('seq').val() >= data.child('seq').val()) && newData.child('startedAt').isNumber() && newData.child('elapsedMs').isNumber() && newData.child('score').isNumber()",
+              "screws": {
+                "$i": {
+                  ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)"
+                }
+              },
+              "dirt": {
+                "$i": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+                }
+              },
+              "wires": {
+                "$i": {
+                  ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)"
+                }
+              },
+              "closed": {
+                "$i": {
+                  ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)"
+                }
+              }
+            }
+          }
         }
       }
     },
