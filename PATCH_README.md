@@ -1,3 +1,9 @@
+# v001.21 更新について
+
+最新版の差し替え手順は **PATCH_README_SORT_121.md** を参照してください。今回の `firebase.rules.json` はFirebaseコンソールで公開が必要です。`src/config.js` は上書きしないでください。
+
+---
+
 # v001.11 更新情報
 
 「1台でお試しプレイ」機能が増えました。差し替え対象は `PATCH_README_SOLO.md` を参照してください。

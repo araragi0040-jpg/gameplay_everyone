@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createSortGame} from '../src/games/sort-engine.js';
+import {installSortStore} from '../src/games/sort-store.js';
+const room={meta:{gameId:'shelf_sort',phase:'preparing',round:2,sortSeats:['p1','p2'],sortSeed:123,sortMode:'easy',sortChaos:true,hostUid:'host'},players:{p1:{online:true},p2:{online:true}}};
+const saves=[];
+const store={uid:'p1',mutate(code,callback){callback(room);saves.push(structuredClone(room));}};
+installSortStore(store,'demo');
+assert.equal(typeof store.sortPublish,'function');
+const g=createSortGame({seed:123,mode:'easy',chaos:true,startedAt:10});
+await store.sortPublish('ROOM',2,g);
+assert.equal(room.sortBoards['2'].p1.seed,123);
+store.uid='p2';await store.sortPublish('ROOM',2,g);
+assert.equal(Object.keys(room.sortBoards['2']).length,2);
+assert.ok(saves.length>=2);
+console.log('PASS two players publish distinct initial boards while preparing');

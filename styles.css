@@ -148,3 +148,9 @@ body.battle-host-active .battle-host-view>.small{display:none}
  .qr-hero-scan{display:flex;width:100%;min-height:52px;margin:0 0 22px;font-size:16px}
  .entry-grid>.entry-panel:last-child{order:-1}
 }
+/* Shelf Sort: keep the interactive board on the smartphone viewport. */
+body.sort-player-active{overflow:hidden;overscroll-behavior:none}
+body.sort-player-active #app{height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body.sort-player-active .topbar{flex-shrink:0}
+body.sort-player-active .sort-phone-layout{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;overflow:hidden;padding:3px;box-sizing:border-box}
+body.sort-player-active .sort-phone-layout .sort-player{height:100%;flex:1;width:100%}

@@ -21,3 +21,6 @@
 .solo-bj-error{background:#fff1e8;color:#a33618;font-size:11px;padding:4px 7px;border-radius:8px;flex-shrink:0}
 
 .solo-content:has(.blackjack-phone-layout) #root{flex:1;min-height:0;display:flex;flex-direction:column;max-height:100%;width:100%}
+/* Shelf Sort: full-height phone page, shared board with multiplayer */
+.solo-content:has(.sort-solo){max-width:690px;width:100%;flex:1}
+.solo-content .sort-solo{height:100%}
